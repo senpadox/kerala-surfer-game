@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Ottam Kerala run</title>
+<meta name="claude:search" content="Ottam is a 3D endless runner game set in Kerala, India, in the spirit of Subway Surfers. Real-looking people vault, dive and roll parkour-style; swipe or use arrow keys to dodge buses, autorickshaws, cows and elephants, collect coins and power-ups, and unlock eight Indian characters. The route runs through Kovalam, Alappuzha, Fort Kochi, Munnar, Thrissur and Bekal on an illustrated map of the state. Bright red and yellow bus-board look with photo-textured palms, roads and houses, cinematic sunlight, water reflections and mist, and chenda music.">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+Chettan+2:wght@500;700;800&display=swap">
+<style>
+:root{--red:#c8141b;--deep:#8d0c14;--yel:#ffd62e;--ink:#3a070b;--cream:#fff7dc}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}[hidden]{display:none!important}
+body{margin:0;overflow:hidden;background:#2e9fe0;color:var(--cream);color-scheme:light;font:500 17px/1.35 "Baloo Chettan 2","Noto Sans Malayalam",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#load{position:fixed;inset:0;display:grid;place-content:center;text-align:center;background:var(--red);color:var(--yel);font-size:24px;font-weight:800;z-index:9;padding:24px}
+button{font:inherit;font-weight:700;color:var(--ink);background:var(--cream);border:0;border-radius:12px;min-height:46px;padding:7px 16px 4px;cursor:pointer;box-shadow:0 4px 0 #b99a5a;touch-action:manipulation}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #b99a5a}button:focus-visible,.stop:focus-visible .p{outline:3px solid #fff;outline-offset:3px}button:disabled{opacity:.72;cursor:default;filter:saturate(.4)}
+.main{background:var(--yel);box-shadow:0 5px 0 #b8800a;font-weight:800;font-size:23px;min-height:60px;width:100%}.main:active{box-shadow:0 2px 0 #b8800a}
+p,h1,h2,ul{margin:0}
+.scr{position:fixed;inset:0;display:none;pointer-events:none}.scr>*{pointer-events:auto}
+[data-mode=menu] #menu{display:flex}[data-mode=run] #hud,[data-mode=pause] #hud,[data-mode=crash] #hud{display:block}[data-mode=pause] #paused,[data-mode=over] #over{display:grid}
+/* a bus destination board */
+.board{background:var(--red);border:4px solid var(--yel);border-radius:14px;box-shadow:0 0 0 4px var(--deep),0 12px 26px #0005}
+#menu{flex-direction:column;justify-content:space-between;align-items:center;padding:18px 16px 20px}
+#top{width:min(100%,430px);display:grid;gap:12px;justify-items:center}
+h1{font-size:46px;line-height:1.05;font-weight:800;color:var(--yel);padding:12px 26px 0;text-align:center}h1 small{display:block;font-size:17px;line-height:1.3;color:var(--cream);font-weight:700;padding-bottom:6px}
+.purse{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}.chip{background:#3a070bd9;border-radius:99px;padding:5px 14px 2px;font-weight:700;font-size:16px;color:var(--cream)}.chip b{color:var(--yel)}
+button.chip{min-height:36px;padding:5px 14px 2px;box-shadow:inset 0 0 0 2px var(--yel);background:var(--deep)}.purse{align-items:center}
+.coin::before{content:"";display:inline-block;width:14px;height:14px;border-radius:50%;background:#ffc21f;box-shadow:inset 0 0 0 3px #f09a00;margin-right:6px;vertical-align:-1px}
+#pick{width:min(100%,430px);padding:12px 14px 16px}
+.who{display:grid;grid-template-columns:48px 1fr 48px;gap:10px;align-items:center;text-align:center;margin-bottom:10px}.who button{padding:0;font-size:26px;line-height:1}
+.who h2{font-size:24px;line-height:1.1;font-weight:800;color:var(--yel)}.who h2 #cml{font-size:17px;color:var(--cream);font-weight:700}.who p{font-size:15px;line-height:1.25;min-height:2.5em;display:grid;place-content:center;transition:opacity .2s}.wait{opacity:.35}
+#dots{display:flex;justify-content:center;gap:7px;margin-bottom:12px}#dots i{width:9px;height:9px;border-radius:50%;background:#0004;box-shadow:inset 0 0 0 1.5px #fff8}#dots .own{background:#fff9}#dots .on{background:var(--yel);transform:scale(1.35);box-shadow:none}
+.row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:14px}.row button{padding:7px 4px 4px;font-size:15px}
+#where{display:block;text-align:center;font-size:15px;margin-top:10px}
+/* running */
+#hud{padding:14px;pointer-events:none}#hud button{pointer-events:auto}
+#bpause{position:absolute;left:14px;top:14px;width:48px;height:48px;padding:0;background:var(--red);box-shadow:inset 0 0 0 3px var(--yel)}#bpause::before{content:"";display:block;margin:auto;width:16px;height:18px;border:solid var(--yel);border-width:0 6px}
+.nums{position:absolute;right:14px;top:14px;text-align:right;padding:6px 14px 2px;border-width:3px;border-radius:12px}.nums #score{font-size:27px;font-weight:800;line-height:1.05;color:#fff;font-variant-numeric:tabular-nums}.nums #mult{color:var(--yel);font-weight:800;margin-right:8px}.nums div{font-weight:700}
+.trip{position:absolute;left:74px;top:14px;width:min(168px,calc(100% - 240px));font-size:14px;font-weight:700;line-height:1.15;color:#fff;text-shadow:0 1px 3px #000a;padding-top:5px}.trip div{height:7px;border-radius:9px;background:#0006;margin-top:4px;overflow:hidden}.trip i{display:block;height:100%;background:var(--yel)}
+#ride{position:absolute;left:14px;bottom:22px;background:var(--yel);box-shadow:0 4px 0 #b8800a;min-height:54px}
+#pow{position:absolute;right:14px;bottom:22px;width:150px;display:grid;gap:8px}#pow div{background:#3a070bd9;border-radius:10px;padding:6px 10px 8px;font-size:15px}#pow i{display:block;height:6px;border-radius:9px;background:var(--yel)}
+#toast{position:fixed;left:50%;top:18%;translate:-50% 0;text-align:center;opacity:0;transition:opacity .2s,transform .2s;transform:scale(.9);pointer-events:none;width:max-content;max-width:calc(100% - 32px);color:#fff;text-shadow:0 2px 0 var(--deep),0 0 14px #0009;font-weight:700}
+#toast.on{opacity:1;transform:none}#toastA{font-size:29px;line-height:1.15;font-weight:800;color:var(--yel)}#toast.big #toastA{font-size:46px}
+/* panels */
+.mid{place-items:center;background:#3a070b99;padding:16px;overflow:auto}.card{width:min(100%,400px);padding:18px 18px 20px;display:grid;gap:12px;text-align:center}.card h2,.sheet h2{font-size:28px;line-height:1.1;font-weight:800;color:var(--yel)}
+.card>button:not(.main){width:100%}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#oscore{font-size:54px;font-weight:800;line-height:1;color:#fff}dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0;border-block:2px solid #fff4;padding:8px 0 4px}dt{font-size:14px}dd{margin:0;font-weight:800;font-size:20px;color:var(--yel)}#pay{line-height:1.15;font-size:19px}
+.sheet{position:fixed;inset:0;z-index:5;background:var(--red);display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:14px 16px 18px;gap:10px;justify-items:center;overflow:auto}.sheet>*{width:min(100%,560px)}
+.head button{flex:none}.head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+#map{background:#1590a5}#map h2{color:#fff}#msvg{width:100%;height:100%;min-height:260px;display:block}
+.sea{fill:#c9f4f2;font-size:14px;font-style:italic;text-anchor:middle}.stop{cursor:pointer;outline:none}.stop .p{fill:#7d8a80;stroke:#fff;stroke-width:3}.stop text{fill:#fff;font-weight:700;font-size:16px;paint-order:stroke;stroke:#0b4a54;stroke-width:4px;stroke-linejoin:round}.stop.ok .p{fill:var(--red)}.stop.sel .p{fill:var(--yel);stroke:var(--red);stroke-width:5}.stop.sel text{fill:var(--yel)}
+.pin{padding:10px 14px 14px;display:grid;gap:8px}.pin h3{margin:0;color:var(--yel);font-size:21px;line-height:1.15}
+#glist{list-style:none;padding:0;display:grid;gap:14px;align-content:start}#glist li{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-weight:700}#glist b{color:var(--yel)}#glist i{grid-column:1/-1;height:12px;border-radius:9px;background:var(--deep);overflow:hidden}#glist u{display:block;height:100%;background:var(--yel)}
+.sheet.over{background:#3a070bb0;grid-template-rows:auto;align-content:center}.over>.board{padding:16px 16px 20px;display:grid;gap:18px}
+.shop{border-top:2px solid #fff4;padding-top:14px;display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center}.shop b{color:var(--yel);font-size:19px}
+.how{display:grid;gap:12px;align-content:start}.how div{display:grid;grid-template-columns:104px 1fr;gap:12px;align-items:baseline}.how b{color:var(--yel);font-weight:800;font-size:18px;line-height:1.2}.how .fine{font-size:14px;opacity:.85}.how h3{margin:8px 0 0;font-size:20px;border-top:2px solid #fff4;padding-top:10px}
+@media(min-aspect-ratio:11/10){#menu{align-items:flex-start;padding:26px 0 26px max(4vw,18px)}#menu>*{width:min(46vw,400px)}}
+@media(max-height:560px){h1{font-size:32px;padding-top:8px}h1 small{font-size:15px;padding-bottom:2px}#menu{padding-block:12px}#top{gap:8px}#dots{display:none}.who{margin-bottom:6px}.who p{min-height:0}.main{min-height:48px;font-size:20px}.row{margin-top:10px}#where{display:none}#pick{padding:8px 12px 12px}.card{gap:8px;padding:12px}#oscore{font-size:38px}
+#map{grid-template:auto minmax(0,1fr)/minmax(0,1fr) minmax(0,1fr);column-gap:18px}#map>*{width:100%}#msvg{grid-area:1/1/3/2;min-height:0;height:calc(100vh - 32px)}#map .pin{align-self:end}}
+</style></head>
+<body data-mode="load">
+<canvas id="view" aria-label="Ottam, a running game through Kerala"></canvas>
+<div id="load">Ottam<br>Boiling the tea</div>
+<section id="menu" class="scr">
+  <div id="top"><h1 class="board">ഓട്ടം<small>Ottam, the great Kerala run</small></h1>
+  <div class="purse"><span class="chip coin"><b id="purse">0</b> coins</span><span class="chip">Best <b id="best">0</b></span><button id="gfx" class="chip">Graphics: Auto</button></div></div>
+  <div id="pick" class="board">
+    <div class="who"><button id="prevc" aria-label="Previous character">‹</button><div><h2><span id="cname"></span> <span id="cml"></span></h2><p id="cfrom"></p></div><button id="nextc" aria-label="Next character">›</button></div>
+    <div id="dots"></div>
+    <button id="go" class="main">Run</button><span id="where"></span>
+    <div class="row"><button id="bmap">Map</button><button id="bgoals">Goals</button><button id="bhelp">How to</button><button id="sound">Sound on</button></div>
+  </div>
+</section>
+<section id="hud" class="scr">
+  <button id="bpause" aria-label="Pause"></button>
+  <div class="trip"><span id="next"></span><div><i id="nextbar"></i></div></div>
+  <div class="nums board"><div><span id="mult">×1</span><span id="score">0</span></div><div class="coin"><span id="cash">0</span></div></div>
+  <button id="ride">Boat board <span id="boards">0</span></button><div id="pow"></div>
+</section>
+<section id="paused" class="scr mid"><div class="card board"><h2>Tea break</h2><button id="resume" class="main">Keep running</button><button id="gfx2">Graphics: Auto</button><div class="two"><button id="sound2">Sound on</button><button id="quit">Back to shop</button></div></div></section>
+<section id="over" class="scr mid"><div class="card board"><h2 id="why"></h2><div id="oscore">0</div><dl><div><dt>Distance</dt><dd id="odist"></dd></div><div><dt>Coins</dt><dd id="ocoins"></dd></div><div><dt>Best</dt><dd id="obest"></dd></div></dl><button id="again" class="main">Run again</button><button id="pay"></button><p id="opurse"></p><button id="home">Change character or place</button></div></section>
+<section id="map" class="sheet" hidden><div class="head"><h2>Pick where to start</h2><button class="close">Close</button></div><svg id="msvg" viewBox="0 0 300 475" role="group" aria-label="Map of Kerala with six stops"></svg><div class="pin board"><h3 id="mname"></h3><p id="mnote"></p><button id="mgo" class="main"></button></div></section>
+<section id="goals" class="sheet over" hidden><div class="board"><div class="head"><h2 id="gtitle"></h2><button class="close">Close</button></div><ul id="glist"></ul><div class="shop"><div><b>Snake-boat board</b><p id="stock"></p></div><button id="buyboard">Buy for 80</button></div></div></section>
+<section id="help" class="sheet" hidden><div class="head"><h2>You forgot to pay for the tea</h2><button class="close">Close</button></div>
+  <div class="how"><p>Vasu chettan wants his money. Clip something once and he closes in. Trip again, or hit something head on, and he has you.</p>
+  <div><b>Left, right</b><span>Swipe sideways, or arrow keys, to change lane</span></div><div><b>Jump</b><span>Swipe up, or up arrow. Ramps take you onto bus roofs</span></div><div><b>Slide</b><span>Swipe down, or down arrow, to go under garlands</span></div><div><b>Boat board</b><span>Double-tap, or space. Survives one crash</span></div>
+  <h3>Power-ups</h3><div><b>Chaya</b><span>Tea so strong you smash through traffic</span></div><div><b>Magnet</b><span>Pulls in coins from every lane</span></div><div><b>Sadya</b><span>A banana-leaf feast that doubles your score</span></div><div><b>Kuda</b><span>A Pooram umbrella that flies you over it all</span></div><p class="fine">Moves from the CMU motion-capture library (mocap.cs.cmu.edu). Bodies built on the MakeHuman base mesh. Surface photos from Poly Haven and ambientCG, leaves from EZ-Tree.</p></div>
+  <button id="helpgo" class="main" hidden>Got it, run!</button></section>
+<div id="toast" role="status"><div id="toastA"></div><div id="toastB"></div></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="gfx.js"></script><script src="moves.js"></script><script src="humans.js"></script><script src="photos.js"></script><script src="figures.js"></script><script src="models.js"></script><script src="audio.js"></script><script src="game.js"></script>
+</body></html>

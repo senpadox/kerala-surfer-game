@@ -1,0 +1,371 @@
+{
+const $ = id => document.getElementById(id), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a), pick = a => a[Math.random() * a.length | 0], mix = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const LANE = 2.2, ZL = 600, NZ = ZONES.length;
+
+/* ---------- saved progress ---------- */
+const KEY = 'ottam-v1';
+let save = { coins: 0, best: 0, owned: ['unni', 'ammu'], who: 'unni', reach: 0, from: 0, boards: 2, level: 0, prog: [0, 0, 0], mute: false, seen: false, gfx: 'auto' };
+try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}
+const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
+
+/* ---------- goals ---------- */
+const GOALS = [
+  ['coins', l => 60 + 40 * l, n => `Collect ${n} coins`], ['jump', l => 15 + 5 * l, n => `Jump ${n} times`], ['slide', l => 8 + 4 * l, n => `Slide ${n} times`],
+  ['dist', l => 500 + 200 * l, n => `Run ${n} m in one go`, 1], ['power', l => 3 + l, n => `Grab ${n} power-ups`], ['roof', l => 100 + 50 * l, n => `Run ${n} m on bus roofs`],
+];
+const goalsNow = () => [0, 1, 2].map(i => { const g = GOALS[(save.level * 3 + i) % 6], n = g[1](save.level); return { key: g[0], n, text: g[2](n), max: g[3] }; });
+let goals = goalsNow();
+const mult = () => Math.min(30, 1 + save.level);
+function bump(key, v) {
+  goals.forEach((g, i) => { if (g.key !== key || save.prog[i] >= g.n) return; save.prog[i] = g.max ? Math.max(save.prog[i], v) : save.prog[i] + v; if (save.prog[i] >= g.n) { save.prog[i] = g.n; toast('Goal done', g.text); Sound.play('goal'); } });
+  if (goals.every((g, i) => save.prog[i] >= g.n)) { save.level++; save.prog = [0, 0, 0]; goals = goalsNow(); save.coins += 100; setTimeout(() => toast(`Score ×${mult()}`, 'All goals done, 100 coins added'), 1300); }
+}
+
+/* ---------- renderer ---------- */
+let R;
+try { R = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, stencil: false, powerPreference: 'high-performance' }); } catch { $('load').textContent = 'This game needs WebGL, which is switched off in this browser.'; throw new Error('no webgl'); }
+let quality = [0, 1, 2].includes(save.gfx) ? save.gfx : matchMedia('(pointer: coarse)').matches ? 1 : 2, dpr = Math.min(devicePixelRatio || 1, QUAL[quality].dpr);
+R.setPixelRatio(dpr); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.info.autoReset = false;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, 1, .1, 420);
+scene.fog = new THREE.Fog(0xffffff, 55, 165);
+const hemi = new THREE.HemisphereLight(0xffffff, 0x9a8a5a, 1.15), sun = new THREE.DirectionalLight(0xffffff, 4.2), fillL = new THREE.DirectionalLight(0xffffff, 1.5);
+// the sun sits low and ahead, so shadows and light shafts come towards you; a soft fill keeps faces readable
+sun.target.position.set(0, 0, -12); sun.position.set(17, 22, -30); fillL.position.set(-5, 6, 11); sun.castShadow = true;
+Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 70 }); sun.shadow.bias = -.0012; sun.shadow.normalBias = .035;
+scene.add(hemi, sun, sun.target, fillL);
+
+// sky, sun and drifting clouds
+const sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), skyM); sky.frustumCulled = false; sky.renderOrder = -10; scene.add(sky);
+
+const wg = new THREE.PlaneGeometry(420, 200, 40, 50); wg.rotateX(-Math.PI / 2); const water = new THREE.Mesh(wg, waterM); water.position.set(0, -.95, -85); water.frustumCulled = false; scene.add(water);
+
+// distant hill lines
+const hills = [0, 1, 2].map(k => {
+  const s = new THREE.Shape(); s.moveTo(-330, -70); for (let x = -330; x <= 330; x += 6) s.lineTo(x, k === 0 ? 26 + 14 * Math.sin(x * .021) + 9 * Math.sin(x * .053 + 2) + 3 * Math.sin(x * .17) : k === 1 ? 17 + 9 * Math.sin(x * .034 + 4) + 5 * Math.sin(x * .083) : 11 + 3.5 * Math.sin(x * .06 + 1) + 2 * Math.sin(x * .61) + 1.4 * Math.sin(x * 1.3)); s.lineTo(330, -70);
+  const m = new THREE.Mesh(new THREE.ShapeGeometry(s), new THREE.MeshBasicMaterial({ fog: false, depthWrite: false })); m.position.set(0, -22, -300 + k * 25); m.renderOrder = -9 + k; m.frustumCulled = false; scene.add(m); return m;
+});
+
+/* ---------- pools ---------- */
+const PMAT = surface('PICKUP'), protos = {}, pools = {};
+function take(kind, lib) {
+  const key = kind, p = pools[key] || (pools[key] = []); let m = p.pop();
+  if (!m) { const pr = protos[key] || (protos[key] = lib[kind]()); m = pr.clone(); m.kind = key; if (lib === PROPS) m.traverse(o => { o.castShadow = false; }); if (lib === PICK) m.material = PMAT; }
+  scene.add(m); m.visible = true; m.rotation.set(0, 0, 0); m.scale.setScalar(1); m.position.x = m.position.y = 0; return m;
+}
+const drop = m => { scene.remove(m); (pools[m.kind] || (pools[m.kind] = [])).push(m); };
+const TILES = {}; ZONES.forEach((z, i) => { TILES['tile' + i] = () => { const m = roadTile(z); m.children[0].material = GMAT; return m; }; TILES['gate' + i] = () => gateFor(z); });
+
+const MAXC = 260, coinMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(.34, .34, .1, 16).rotateX(Math.PI / 2), bendMat(new THREE.MeshStandardMaterial({ color: 0xffb81c, metalness: .85, roughness: .24, emissive: 0xc87400, emissiveIntensity: .55 })), MAXC);
+const coinIn = new THREE.InstancedMesh(new THREE.CylinderGeometry(.22, .22, .13, 14).rotateX(Math.PI / 2), bendMat(new THREE.MeshStandardMaterial({ color: 0xffdc6a, metalness: .8, roughness: .3, emissive: 0xffb020, emissiveIntensity: .7 })), MAXC);
+coinMesh.frustumCulled = coinIn.frustumCulled = false; scene.add(coinMesh, coinIn);
+const NB = 90, bits = new THREE.InstancedMesh(new THREE.BoxGeometry(.13, .13, .13), bendMat(new THREE.MeshBasicMaterial()), NB), bit = Array.from({ length: NB }, () => ({ life: 0 })); bits.frustumCulled = false; scene.add(bits);
+for (let i = 0; i < NB; i++) bits.setColorAt(i, new THREE.Color(1, 1, 1));
+let bi = 0; const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E3 = new THREE.Euler(), V = new THREE.Vector3(), V1 = new THREE.Vector3(1, 1, 1), COL = new THREE.Color();
+function burst(x, y, n, cols, pow = 4) { for (let i = 0; i < n; i++) { const b = bit[bi]; Object.assign(b, { x, y, z: 0, vx: rnd(-pow, pow), vy: rnd(1, pow * 1.4), vz: rnd(-pow, pow * .4), life: rnd(.35, .7) }); bits.setColorAt(bi, COL.set(pick(cols))); bi = (bi + 1) % NB; } bits.instanceColor.needsUpdate = true; }
+
+/* ---------- world state ---------- */
+const DEF = { bus: [10, 2, 3], ramp: [6, 1.9, 3], auto: [2.6, 1.35, 1.72], barricade: [.5, 1.9, 1.05], crates: [.8, 1.95, .85], cow: [1, 1.9, 1.1], pothole: [1.5, 1.7, 1.2], arch: [.5, 2.1, 3], elephant: [3.8, 1.8, 3.6] };
+const LOW = { barricade: 1, crates: 1, cow: 1, pothole: 1 };
+let mode = 'menu', dist = 0, start = 0, speed = 0, time = 0, score = 0, coins = 0, bill = 50, banked = 0, zone = -1, runT = 0;
+let objs = [], coinsL = [], picks = [], tiles = [], props = [], spawnD = 0, tileD = 0, propD = [0, 0, 0, 0], powD = 0, propI = [0, 0, 0, 0];
+const pl = { x: 0, y: 0, vy: 0, lane: 0, from: 0, slide: 0, ground: true, near: 0, inv: 0, chain: 0, chainT: 0, lean: 0 }, pow = { magnet: 0, chaya: 0, sadya: 0, kuda: 0, board: 0 };
+const zi = d => Math.floor(Math.max(0, d) / ZL) % NZ;
+
+let hero = null, wantHero = ''; const people = new Map(), stage = new THREE.Group(); scene.add(stage);
+async function person3(id) { // keep a few people ready, let go of the rest
+  if (!people.has(id)) people.set(id, await PEOPLE.make(id)); const p = people.get(id); people.delete(id); people.set(id, p);
+  for (const [k, v] of people) if (people.size > 4 && v !== hero && v !== vasu && k !== id) { stage.remove(v); v.body.geometry.dispose(); v.body.material.dispose(); people.delete(k); } return p;
+}
+async function setHero(id) {
+  wantHero = id; let p; try { p = await person3(id); } catch { toast('Could not load ' + CHARS.find(c => c.id === id).name, 'Check your connection and try again'); return; }
+  if (wantHero !== id) return; if (hero && hero !== p) stage.remove(hero); hero = p; stage.add(hero); act = null; $('cfrom').classList.remove('wait');
+}
+let vasu = null; async function callVasu() { vasu = await PEOPLE.make('vasu'); vasu.visible = false; stage.add(vasu); const l = make(b => { b.k = [.25, .9, 0, 0]; b.cyl(.012, .012, .42, 0xc9ccd0, 0, -.09, .16, 1.57, 0, 0, 8).sph(.07, 0xaeb4ba, 0, -.10, .39, 1, .55, 1, 12); }, true); vasu.bone('handR').add(l); }
+const deck = make(vallam, true); scene.add(deck); deck.visible = false; const kuda = make(b => umbrella(b, 0, 0, 0, 0xe0246a, .95), true); scene.add(kuda); kuda.visible = false;
+const shop = PROPS.chaya(); shop.traverse(o => { o.castShadow = true; }); scene.add(shop);
+const glow = new THREE.Mesh(new THREE.SphereGeometry(1.25, 18, 12), new THREE.MeshBasicMaterial({ color: 0xffb03a, transparent: true, opacity: .22, depthWrite: false })); glow.scale.set(.9, 1.1, .9); scene.add(glow); glow.visible = false;
+
+function clearWorld() { objs.forEach(o => drop(o.m)); picks.forEach(o => drop(o.m)); tiles.forEach(o => drop(o.m)); props.forEach(o => drop(o.m)); objs = []; picks = []; tiles = []; props = []; coinsL = []; }
+function reset(from) {
+  clearWorld(); start = dist = from * ZL; Object.assign(pl, { x: 0, y: 0, vy: 0, lane: 0, from: 0, slide: 0, ground: true, near: 3, inv: 0, chain: 0, lean: 0 }); for (const k in pow) pow[k] = 0;
+  score = coins = runT = 0; bill = 50; speed = 17; spawnD = dist + 48; tileD = dist - TL; propD = [dist - 12, dist - 6, dist - 20, dist - 14]; propI = propI.map((_, i) => i * 2 + (rnd(3) | 0)); banked = 0; powD = dist + 150; zone = -1; paint(1);
+  fill();
+}
+
+/* ---------- filling the road ---------- */
+function put(kind, lane, d, v = 0) {
+  const def = DEF[kind], vis = kind === 'bus' ? 'bus' + (1 + (Math.random() * 3 | 0)) : kind, m = take(vis, ROAD); m.position.x = lane * LANE;
+  objs.push({ kind, m, lane, x: lane * LANE, d, len: def[0], w: def[1], h: def[2], y0: kind === 'arch' ? 1.2 : 0, v }); if (kind === 'cow' && Math.random() < .5) m.scale.x = -1;
+}
+const line = (lane, d, n, y = .75, gap = 1.7, arc = 0) => { for (let i = 0; i < n; i++) coinsL.push({ x: lane * LANE, y: y + arc * Math.sin(Math.PI * (i + .5) / n), d: d + i * gap }); };
+const low = d => pick(ZONES[zi(d)].low);
+const shuffle = () => [-1, 0, 1].sort(() => Math.random() - .5);
+// Each pattern lays one stretch of road from D and returns its length. One lane is always passable.
+const PAT = [
+  [0, (D, [a, b, c]) => { put(low(D), a, D + 2); put(low(D), b, D + 2); line(c, D - 4, 8); return 9; }],
+  [0, (D, [a, b, c], f) => { for (const l of [a, b, c]) put(low(D), l, D + 5 * f); line(b, D + 1 * f, 7, .9, 1.2 * f, 1.7); return 9 * f; }],
+  [0, (D, [a, b, c]) => { for (const l of [a, b, c]) put('arch', l, D + 3); line(a, D - 2, 7, .45); return 9; }],
+  [0, (D, [a, b, c], f) => { put('auto', a, D + 2); put('auto', b, D + 2 + 10 * f); put('auto', c, D + 2 + 20 * f); line(b, D - 2, 5); line(c, D + 3 + 8 * f, 5); line(a, D + 3 + 18 * f, 5); return 24 * f; }],
+  [.1, (D, [a, b, c], f) => { put('bus', a, D + 6); put('bus', b, D + 6); line(c, D, 6); put(Math.random() < .5 ? low(D) : 'arch', c, D + 14 * f); return 17 * f; }],
+  [.1, (D, [a, b, c], f) => { // roof run
+    put('ramp', a, D + 3); for (let i = 0; i < 3; i++) put('bus', a, D + 11 + i * 10.05); line(a, D + 1, 3, 1.2, 1.7); line(a, D + 8, 17, 3.7, 1.7);
+    put('bus', b, D + 13); put('auto', b, D + 29); put(low(D), c, D + 9); put('arch', c, D + 9 + 12 * f); return 38; }],
+  [.15, (D, [a, b, c], f) => { put('bus', a, D + 46 + 5, -9); put('auto', c, D + 16); put(low(D), b, D + 30); put('auto', c, D + 42); line(b, D + 6, 9); line(b, D + 27, 6, .9, 1.2, 1.7); return 48; }],
+  [.2, (D, [a, b, c], f) => { put('arch', a, D + 2); put(low(D), b, D + 2); put('bus', c, D + 6); line(a, D - 3, 6, .45); put('auto', a, D + 2 + 12 * f); line(b, D + 8 * f, 6); return 16 * f; }],
+  [.3, (D, [a, b, c], f) => { put('bus', a, D + 48, -11); put('bus', b, D + 60, -11); put(low(D), c, D + 14); put('arch', c, D + 14 + 16 * f); line(c, D + 18, 7); return 54; }],
+  [.3, (D, [a, b, c], f) => { put('bus', a, D + 6); put('bus', c, D + 6); put(low(D), b, D + 3); put('arch', b, D + 3 + 13 * f); line(b, D + 1, 5, .9, 1.1, 1.6); return 18 * f; }],
+];
+const ELE = (D, [a, b, c], f) => { put('elephant', a, D + 3); put('elephant', b, D + 3); line(c, D - 3, 6); put('elephant', c, D + 3 + 15 * f); put(low(D), a, D + 3 + 15 * f); line(b, D + 14 * f, 6); return 19 * f; };
+let last = -1;
+function fill() {
+  while (tileD < dist + 190) { const z = zi(tileD + TL / 2), m = take('tile' + z, TILES); tiles.push({ m, d: tileD + TL / 2 }); if (Math.abs((tileD + TL / 2) % ZL - TL / 2) < 1 && tileD > start - 1) { const g = take('gate' + z, TILES); props.push({ gate: 1, m: g, d: tileD + (tileD < start + 2 ? 34 : 4) }); } tileD += TL; }
+  for (let c = 0; c < 4; c++) while (propD[c] < dist + 185) {
+    const s = c % 2 ? 1 : -1, far = c > 1, z = ZONES[zi(propD[c])], list = far ? z.far : z.near, side = s < 0 ? z.left : z.right; let k = list[propI[c]++ % list.length], x, ry = 0, y = 0;
+    const wide = { houseboat: 1, snakeboat: 1, net: 1 }[k];
+    if (side === 'sea' && far && !wide) k = pick(['palm1', 'palmPair']); if (!side && wide) k = 'palmPair'; if (side === 'sea' && k === 'house') k = 'palm2';
+    if (k === 'chaya' && !far) k = 'bush';
+    x = far ? 13 : 6.6; if (!far && side === 'water') x = 7;
+    if (k === 'houseboat') { x = rnd(15, 22); y = -.75; } else if (k === 'snakeboat') { x = rnd(13, 16); y = -.85; } else if (k === 'net') { x = 13.5; y = -.5; ry = s < 0 ? 0 : Math.PI; } else if (k === 'paddy') { x = 16; y = -.5; }
+    else if (k === 'light') { x = 15; } else if (k === 'temple' || k === 'church') { x = 14; ry = -s * .5; } else if (/colony|house|chaya|cottage/.test(k)) { x = 11.2; ry = -s * .55; } else if (k === 'bastion' || k === 'fort') x = 11.5; else if (k === 'parasol' || k === 'boat') { x = 8.4; ry = rnd(-.3, .3); }
+    else if (side === 'water' && far) x = 8; else if (/^palm/.test(k)) { x += rnd(1.5); ry = rnd(6); } else if (/board/.test(k)) { x = 7.6; ry = -s * .35; } else if (k === 'crowd' || k === 'tea') ry = -s * 1.1; else if (k === 'pooram') { x = 7.4; ry = -s * .25; }
+    if (side === 'tea') { const i = (x - 7.2) / 1.9; if (i > 0) y = Math.pow(i, 1.35) * .5 + .1; if (k === 'tea') y += .25; }
+    const m = take(k, PROPS); m.position.set(s * x, y, 0); m.rotation.y = ry; props.push({ m, d: propD[c] }); propD[c] += far ? ({ houseboat: 22, snakeboat: 24, temple: 20, fort: 14.2, church: 18, net: 16 }[k] || rnd(9, 13)) : rnd(7, 11);
+  }
+  while (spawnD < dist + 170) {
+    const f = clamp(speed / 14, 1, 2.7), p = clamp((spawnD - start) / 2200, 0, 1); let i; do i = Math.random() * PAT.length | 0; while (i === last || PAT[i][0] > p + .05); last = i;
+    const el = ZONES[zi(spawnD)].eleph && Math.random() < .28, L = shuffle(), len = (el ? ELE : PAT[i][1])(spawnD, L, f); const gap = speed * .8 + 4;
+    if (spawnD > powD && mode !== 'menu') { const kind = pick(['magnet', 'magnet', 'chaya', 'sadya', 'kuda', 'board']), m = take(kind, PICK), l = pick([-1, 0, 1]); m.position.x = l * LANE; picks.push({ kind, m, x: l * LANE, y: 1.1, d: spawnD + len + gap * .5 }); powD = spawnD + rnd(170, 260); }
+    spawnD += len + gap;
+  }
+}
+
+const post = makePost(R, scene, cam, sun, [water, glow], () => props.filter(p => p.m.position.z < -62 && !p.gate).map(p => p.m)), envs = {}; post.set(QUAL[quality]);
+
+/* ---------- light and colour per place ---------- */
+const cur = {}; const tgt = z => ({ top: z.sky[0], bot: z.sky[1], sun: z.sun, wa: z.water[0], wb: z.water[1], h0: z.hills[0], h1: z.hills[1], h2: z.hills[2], gr: z.ground });
+let hh = 1;
+function paint(k) {
+  const z = ZONES[zi(dist)], t = tgt(z); for (const n in t) { COL.set(t[n]); cur[n] ? cur[n].lerp(COL, k) : cur[n] = COL.clone(); }
+  hh = mix(hh, z.hh, k); skyM.uniforms.top.value.copy(cur.top); skyM.uniforms.bot.value.copy(cur.bot); skyM.uniforms.sc.value.copy(cur.sun); scene.fog.color.copy(cur.bot).lerp(cur.top, .12); waterM.uniforms.a.value.copy(cur.wa); waterM.uniforms.b.value.copy(cur.wb); waterM.uniforms.fogC.value.copy(scene.fog.color);
+  hills.forEach((h, i) => { h.material.color.copy(cur['h' + i]).lerp(cur.bot, .3 - i * .1); h.scale.y = i === 2 ? .8 : hh; }); sun.color.copy(cur.sun); hemi.color.copy(cur.top).lerp(COL.set(0xffffff), .7); hemi.groundColor.copy(cur.gr).lerp(COL.set(0xffffff), .25); fillL.color.copy(cur.bot).lerp(COL.set(0xffffff), .55);
+  for (const [n, u] of [['mist', post.fog.den], ['glow', U.uGlow], ['wet', U.uWet], ['caus', U.uCaus]]) u.value = mix(u.value, z[n], k); U.uSky.value.copy(cur.top).lerp(cur.bot, .55); U.uSun.value.copy(cur.sun); post.fog.amb.value.copy(scene.fog.color); post.fog.sunC.value.copy(cur.sun);
+  const e = envs[z.id] || (envs[z.id] = makeEnv(R, z)); if (scene.environment !== e) scene.environment = e;
+}
+
+/* ---------- controls ---------- */
+function move(s) { if (mode !== 'run') return; const n = clamp(pl.lane + s, -1, 1); if (n === pl.lane) return; pl.from = pl.lane; pl.lane = n; pl.lean = s; if (act?.k === 'roll') act = null; Sound.play('swipe'); }
+function jump() { if (mode !== 'run' || pow.kuda) return; if (pl.ground) { pl.vy = 13.2; pl.ground = false; pl.slide = 0; startJump(); Sound.play('jump'); bump('jump', 1); } else pl.want = .16; }
+function duck() { if (mode !== 'run' || pow.kuda) return; if (!pl.ground) { pl.vy = -26; pl.dropRoll = true; } else if (!pl.slide) { Sound.play('slide'); bump('slide', 1); startSlide(); } pl.slide = .62; }
+
+/* ---------- parkour: which move to play, and how far through it we are ---------- */
+let act = null, lastMove = ''; const AIR = 2 * 13.2 / 39;
+const fresh = a => { const b = a.filter(x => x !== lastMove); return lastMove = pick(b.length ? b : a); };
+function startJump() { // vault what is in the way, otherwise show off
+  const o = objs.find(o => !o.fly && !o.hit && (LOW[o.kind] || o.kind === 'auto') && o.lane === pl.lane && o.d - dist > 0 && o.d - dist < speed * AIR + 1);
+  const m = o ? fresh(['vault', 'vault2', 'spring', 'leap']) : fresh(['leap', 'vault', 'dive', 'spring', 'vault2']); act = { k: 'jump', c: m, t: 0, d: AIR, a: 0, b: { vault: .72, vault2: .74, leap: .95, dive: .46, spring: .92 }[m] };
+}
+function startSlide() { const m = fresh(['roll', 'duck', 'roll']); act = { k: 'roll', c: m, t: 0, d: .62, a: m === 'duck' ? .1 : 0, b: m === 'duck' ? .75 : 1 }; }
+function landed(v) {
+  if (act?.k === 'jump' && act.c === 'dive') act = { k: 'roll', c: 'dive', t: 0, d: .5, a: .46, b: 1 }; // a dive flows straight into its roll
+  else if (pl.dropRoll || v < -17) act = { k: 'roll', c: 'roll', t: 0, d: .52, a: .1, b: 1 }; else if (act?.k === 'jump') act = { k: 'land', c: act.c, t: 0, d: .16, a: act.b, b: Math.min(1, act.b + .2) }; pl.dropRoll = false;
+}
+
+function useBoard() { if (mode !== 'run' || pow.board || pow.kuda || save.boards < 1) return; save.boards--; pow.board = 20; Sound.play('power'); burst(pl.x, pl.y + .3, 14, [0xffcf2b, 0xffffff, 0x7a4526]); hud(true); }
+addEventListener('keydown', e => {
+  if (e.target.closest?.('input')) return; const k = e.key.toLowerCase(), m = { arrowleft: () => move(-1), a: () => move(-1), arrowright: () => move(1), d: () => move(1), arrowup: jump, w: jump, arrowdown: duck, s: duck, ' ': useBoard, p: pause, escape: () => sheet ? closeSheet() : pause() }[k];
+  if (mode === 'run' && m) { e.preventDefault(); if (!e.repeat) m(); } else if (k === 'escape' && m) m();
+  else if (mode === 'menu' && !sheet) { if (k === 'arrowleft') turn(-1); if (k === 'arrowright') turn(1); if (k === 'enter' && document.activeElement === document.body) go(); }
+  else if (mode === 'pause' && k === 'p') resume();
+});
+let tp = null, lastTap = 0; const V0 = $('view');
+V0.addEventListener('pointerdown', e => { tp = { x: e.clientX, y: e.clientY, done: false }; try { V0.setPointerCapture(e.pointerId); } catch {} });
+V0.addEventListener('pointermove', e => { if (!tp || tp.done) return; const dx = e.clientX - tp.x, dy = e.clientY - tp.y; if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return; tp.done = true; if (mode === 'menu') { if (Math.abs(dx) > Math.abs(dy)) turn(dx < 0 ? 1 : -1); return; } Math.abs(dx) > Math.abs(dy) ? move(dx > 0 ? 1 : -1) : dy < 0 ? jump() : duck(); });
+V0.addEventListener('pointerup', () => { if (tp && !tp.done) { const n = performance.now(); if (n - lastTap < 320) useBoard(); lastTap = n; } tp = null; }); V0.addEventListener('pointercancel', () => { tp = null; });
+
+/* ---------- running ---------- */
+const topAt = (o, d) => o.kind === 'ramp' ? clamp((d - (o.d - o.len / 2)) / o.len, 0, 1) * o.h : o.h;
+function stumble(o) {
+  if (pl.inv > 0) return; if (pl.near > 0 && runT > 3) return crash(o, true); pl.near = 7; pl.inv = .7; act = { k: 'trip', c: 'duck2', t: 0, d: .42, a: .05, b: .95 }; shake = .35; Sound.play('bump'); burst(pl.x, pl.y + .8, 10, [0xffffff, 0xffcf2b]); toast('Careful!', 'Vasu chettan is right behind you');
+}
+let shake = 0, why = '';
+const WHY = { bus: 'That bus was not going to stop', auto: 'Autorickshaw wins', elephant: 'The elephant did not even notice', arch: 'Caught in the garlands', cow: 'The cow was here first', pothole: 'Classic pothole', barricade: 'It did say go slow', crates: 'Coconuts everywhere', ramp: 'Mind the plank' };
+function crash(o, caught) {
+  if (pow.board) { pow.board = 0; pl.inv = 1.6; shake = .4; Sound.play('bump'); burst(pl.x, pl.y + .5, 24, [0x7a4526, 0xffcf2b, 0xc58b2c], 6); if (o) shove(o); toast('Board gone', 'It took the hit for you'); return; }
+  mode = 'crash'; crashT = 0; why = caught ? 'Vasu chettan caught you' : WHY[o.kind] || 'Ouch'; shake = .6; Sound.play('crash'); Sound.music(false); burst(pl.x, pl.y + 1, 22, [0xffffff, 0xffcf2b, 0xd3202a], 6); act = null; pl.near = 9; document.body.classList.remove('running');
+}
+let crashT = 0; const shove = o => { o.fly = { vx: rnd(-9, 9), vy: rnd(9, 14), vz: -14, r: rnd(-6, 6) }; };
+function runStep(dt) {
+  runT += dt; speed = Math.min(37, 17 + runT * .125); const v = speed * (pow.chaya ? 1.55 : pow.kuda ? 1.35 : 1); dist += v * dt; score += v * dt * mult() * (pow.sadya ? 2 : 1); bump('dist', Math.floor(dist - start));
+  for (const k in pow) if (pow[k]) { pow[k] = Math.max(0, pow[k] - dt); if (!pow[k] && (k === 'kuda' || k === 'chaya')) pl.inv = 1.4; }
+  pl.inv = Math.max(0, pl.inv - dt); pl.near = Math.max(0, pl.near - dt); pl.slide = Math.max(0, pl.slide - dt); pl.chainT -= dt; if (pl.want) pl.want = Math.max(0, pl.want - dt);
+  const tx = pl.lane * LANE, sx = (LANE / .135) * dt; pl.x += clamp(tx - pl.x, -sx, sx); pl.lean *= Math.exp(-7 * dt);
+  // the ground under the feet: road, ramp or roof
+  let gnd = 0; for (const o of objs) if (!o.fly && (o.kind === 'bus' || o.kind === 'ramp' || o.kind === 'auto') && Math.abs(o.x - pl.x) < o.w / 2 + .2 && Math.abs(o.d - dist) < o.len / 2 + .15) { const t = topAt(o, dist + .15); if (t <= pl.y + .5) gnd = Math.max(gnd, t); }
+  if (pow.kuda) { pl.y += (7 - pl.y) * Math.min(1, 4 * dt); pl.vy = 0; pl.ground = false; }
+  else if (pl.ground) { if (gnd < pl.y - .45) pl.ground = false, pl.vy = 0; else pl.y = gnd; if (gnd > 2.5) bump('roof', v * dt); }
+  if (!pl.ground && !pow.kuda) { pl.vy -= 39 * dt; pl.y += pl.vy * dt; if (pl.y <= gnd && pl.vy <= 0) { const v0 = pl.vy; pl.y = gnd; pl.vy = 0; pl.ground = true; landed(v0); Sound.play('land'); if (pl.want) { pl.want = 0; jump(); } } }
+  if (act) { act.t += dt; if (act.t >= act.d && (act.k !== 'jump' || pl.ground)) act = null; } strideU += dt * (1.95 + (v - 17) * .03); mark();
+  // hits
+  const h = pl.slide ? .8 : 1.65, free = pow.kuda || pl.y > 4.5;
+  for (const o of objs) {
+    if (o.v && o.d - dist < 98) { if (!o.horn && o.d - dist < 60) { o.horn = 1; Sound.play('horn'); } o.d += o.v * dt; }
+    if (o.fly || o.hit || free) continue; const near = o.d - o.len / 2, dz = dist + .3 - near; if (dz < 0 || dist - .3 > o.d + o.len / 2) continue;
+    const ox = o.w / 2 + .3 - Math.abs(o.x - pl.x); if (ox <= 0) continue; const top = topAt(o, dist + .3); if (pl.y >= top - (LOW[o.kind] ? .3 : .5) || pl.y + h <= o.y0) continue;
+    if (pow.chaya) { shove(o); shake = .2; Sound.play('bump'); burst(pl.x, 1, 10, [0xffcf2b, 0xff7a1a]); continue; }
+    if (pl.inv > 0) { if (LOW[o.kind] || o.kind === 'arch') o.hit = 1; else pl.inv = Math.max(pl.inv, .12); continue; }
+    if (LOW[o.kind]) { o.hit = 1; shove(o); if (o.kind === 'cow' || o.kind === 'pothole') o.fly = null; stumble(o); if (mode !== 'run') return; continue; }
+    const front = dz < (v - o.v) * dt + .35; if ((!front || ox < .32) && pl.lane !== pl.from && Math.abs(pl.x - tx) > .02) { const back = pl.from; pl.from = pl.lane; pl.lane = back; pl.lean = -pl.lean; stumble(o); if (mode !== 'run') return; pl.inv = Math.max(pl.inv, .5); continue; }
+    crash(o); if (mode !== 'run') return;
+  }
+  // coins and pickups
+  for (const c of coinsL) { if (c.got) continue; const dz = c.d - dist; if (pow.magnet && dz < 15 && dz > -2) { const k = Math.min(1, 9 * dt); c.x += (pl.x - c.x) * k; c.y += (pl.y + .9 - c.y) * k; c.d += (dist - c.d) * k * .8; }
+    if (Math.abs(c.d - dist) < .8 && Math.abs(c.x - pl.x) < .75 && c.y > pl.y - .4 && c.y < pl.y + 2.1) { c.got = 1; coins++; score += 5 * mult(); pl.chain = pl.chainT > 0 ? pl.chain + 1 : 0; pl.chainT = .5; Sound.play('coin', Math.floor(pl.chain / 2)); if (coins % 2) burst(c.x, c.y, 3, [0xffe680, 0xffc21f], 2.5); bump('coins', 1); } }
+  for (const p of picks) if (!p.got && Math.abs(p.d - dist) < 1 && Math.abs(p.x - pl.x) < 1 && p.y > pl.y - .8 && p.y < pl.y + 2.2) { p.got = 1; p.m.visible = false; grab(p.kind); }
+  const z = zi(dist); if (z !== zone) { zone = z; const lap = Math.floor(dist / ZL); if (lap <= 5 && lap > save.reach) { save.reach = lap; store(); } toast(ZONES[z].ml, `${ZONES[z].name}, ${ZONES[z].note.toLowerCase()}`, 1); Sound.play('zone'); Sound.tempo(108 + Math.min(36, runT * .25)); }
+  hud();
+}
+const PN = { magnet: ['Magnet', 'Coins fly to you', 10], chaya: ['Chaya boost', 'Run through anything', 4.5], sadya: ['Sadya feast', 'Double score', 12], kuda: ['Pooram kuda', 'Up, up and away', 7], board: ['Snake-boat board', 'Double-tap or press space to ride', 0] };
+function grab(k) {
+  Sound.play('power'); burst(pl.x, pl.y + 1, 18, [0xffcf2b, 0xe0246a, 0x37c871, 0xffffff], 5); bump('power', 1); toast(PN[k][0], PN[k][1]); if (k === 'board') { save.boards++; return; } pow[k] = PN[k][2];
+  if (k === 'kuda') { const L = shuffle(); for (let i = 0; i < 5; i++) for (let j = 0; j < 9; j++) coinsL.push({ x: mix(L[i % 3], L[(i + 1) % 3], clamp((j - 5) / 4, 0, 1)) * LANE, y: 7.8, d: dist + 24 + i * 19 + j * 2.1 }); }
+}
+
+/* ---------- moves shared by the runner and the man behind ---------- */
+let strideU = 0, gap = 6; const trail = [], UP = new THREE.Vector3(-.12, 1, .1).normalize(), OUTL = new THREE.Vector3(.96, -.2, -.1).normalize(), OUTR = new THREE.Vector3(-.96, .1, .1).normalize(), LEGL = new THREE.Vector3(.55, -.8, .25).normalize(), LEGR = new THREE.Vector3(-.5, -.82, .3).normalize(), SHL = new THREE.Vector3(.05, -1, -.12).normalize(), DOWN = new THREE.Vector3(.1, -1, -.2).normalize();
+const moveNow = () => pow.kuda ? { c: 'fly', u: 0 } : pow.board && !act ? { c: 'board', u: 0 } : act ? { c: act.c, u: mix(act.a, act.b, clamp(act.t / act.d, 0, 1)), k: act.k } : !pl.ground ? { c: 'vault', u: .5, k: 'air' } : { c: 'run', u: strideU };
+function perform(p, m) {
+  if (m.c === 'run') p.show('run', m.u, { loop: true, fade: .13 });
+  else if (m.c === 'fly') { p.show('leap', .5 + Math.sin(time * 2.2) * .12, { key: 'fly', fade: .25 }); p.turn('hips', .12, 0, 0); p.aim('uarmR', UP); p.aim('farmR', UP); p.hipY(.95); }
+  else if (m.c === 'board') { const w = Math.sin(time * 5) * .06; p.show('idle', 0, { key: 'board', fade: .16 }); p.turn('hips', .12, -1.15, w); p.turn('spA', .16, .2, 0); p.turn('head', 0, .75, 0); p.turn('neck', 0, .35, 0); p.aim('ulegL', LEGL); p.aim('ulegR', LEGR); p.aim('llegL', SHL); p.aim('llegR', SHL); p.aim('uarmL', OUTL); p.aim('uarmR', OUTR); p.hipY(.80); }
+  else p.show(m.c, m.u, { key: m.k, fade: m.k === 'land' ? .05 : .09 });
+}
+// Every step the runner takes is written down; Vasu chettan replays the same path a few steps later,
+// so he is always behind, in the same lane, over the same vaults.
+function mark() { const m = moveNow(); trail.push({ d: dist, x: pl.x, y: pl.y, m, air: !!pow.kuda || m.c === 'board' }); if (trail.length > 500) trail.splice(0, 200); }
+const floorAt = (x, d) => { let g = 0; for (const o of objs) if (!o.fly && (o.kind === 'bus' || o.kind === 'ramp' || o.kind === 'auto') && Math.abs(o.x - x) < o.w / 2 + .1 && Math.abs(o.d - d) < o.len / 2 + .1) g = Math.max(g, topAt(o, d)); return g; };
+let vx = 0, vyy = 0, vStep = 0, catchUp = 60;
+function chase(dt, menu, down) {
+  vasu.visible = !menu; if (menu) return; const want = down ? .95 : pl.near > 0 ? 1.95 : 3.1; gap += (want - gap) * (1 - Math.exp(-(want > gap ? 1.4 : 5) * dt)); const d = dist - gap; vStep += dt * 2;
+  let i = trail.length - 1; while (i > 0 && trail[i].d > d) i--; const a = trail[i], b = trail[Math.min(trail.length - 1, i + 1)]; let tx = 0, ty = 0, m = { c: 'run', u: vStep };
+  if (a && d >= trail[0].d) { const k = b.d > a.d ? clamp((d - a.d) / (b.d - a.d), 0, 1) : 0; tx = mix(a.x, b.x, k); ty = mix(a.y, b.y, k); m = a.m; if (a.air) { // you are flying or surfing: he keeps running, round the traffic
+      m = { c: 'run', u: vStep }; const busy = l => objs.some(o => !o.fly && !o.hit && o.lane === l && o.d + o.len / 2 > d - 1 && o.d - o.len / 2 < d + 11), l0 = Math.round(vx / LANE), l = [l0, 0, -1, 1].find(l => !busy(l)) ?? l0; tx = l * LANE; ty = floorAt(vx, d); } }
+  catchUp = a?.air ? 8 : Math.min(60, catchUp + dt * 34); const near = catchUp; vx += (tx - vx) * (1 - Math.exp(-near * dt)); vyy += (ty - vyy) * (1 - Math.exp(-(a?.air ? 14 : 60) * dt));
+  vasu.position.set(vx, vyy, gap); vasu.rotation.set(0, Math.PI - clamp((tx - vx) * .3, -.4, .4), 0); if (down && gap < 1.3) { vasu.show('wave', (time * .9) % 1, { loop: true, still: true, fade: .2 }); vasu.position.y = floorAt(vx, d); } else perform(vasu, m.c === 'run' ? { c: 'run', u: down ? vStep : m.u - .13 } : m); vasu.apply(dt, time, .9);
+}
+
+/* ---------- each frame ---------- */
+const cp = new THREE.Vector3(0, 1.6, 5), cl = new THREE.Vector3(0, 1, 0), wantP = new THREE.Vector3(), wantL = new THREE.Vector3(); let swing = 0, fov = 60, aspect = 1;
+function place() {
+  const gone = o => dist - o.d > 26; const sweep = a => a.filter(o => { if (gone(o) || o.got === 1) { drop(o.m); return false; } o.m.position.z = dist - o.d; return true; });
+  objs = objs.filter(o => { if (dist - o.d - o.len / 2 > 8 || o.y > 25) { o.m.rotation.set(0, 0, 0); drop(o.m); return false; } o.m.position.z = dist - o.d; return true; }); tiles = sweep(tiles); props = sweep(props); const cast = post.q.casters; for (const p of props) { p.m.visible = p.m.position.z < 15; const on = cast && p.m.position.z > -40; if (p.m.cast !== on) { p.m.cast = on; p.m.traverse(o => { o.castShadow = on; }); } } picks = sweep(picks); coinsL = coinsL.filter(c => !c.got && dist - c.d < 5);
+  let n = 0; for (const c of coinsL) { const z = dist - c.d; if (z < -110 || n >= MAXC) continue; E3.set(0, time * 3.4 + c.d * .25, 0); M4.compose(V.set(c.x, c.y, z), Q.setFromEuler(E3), V1); coinMesh.setMatrixAt(n, M4); coinIn.setMatrixAt(n++, M4); }
+  coinMesh.count = coinIn.count = n; coinMesh.instanceMatrix.needsUpdate = coinIn.instanceMatrix.needsUpdate = true;
+}
+function frame(dt) {
+  time += dt; const running = mode === 'run';
+  if (running) { let left = dt; while (left > 1e-5 && mode === 'run') { const s = Math.min(left, 1 / 90); runStep(s); left -= s; } fill(); paint(1 - Math.exp(-1.6 * dt)); }
+  if (mode === 'crash') { crashT += dt; if (pl.y > 0 && !pl.ground) pl.y = Math.max(0, pl.y - 9 * dt); if (crashT > 1.5) over(); }
+  if (mode !== 'pause') {
+    place(); for (const o of objs) if (o.fly) { const f = o.fly; f.vy -= 26 * dt; o.m.position.x += f.vx * dt; o.m.position.y += f.vy * dt; o.d -= f.vz * dt; o.m.rotation.z += f.r * dt; o.m.rotation.x += 3 * dt; }
+    for (const p of picks) { p.m.position.y = p.y + Math.sin(time * 4) * .12; p.m.rotation.y = time * 2.2; }
+    for (let i = 0; i < NB; i++) { const b = bit[i]; if (b.life > 0) { b.life -= dt; b.vy -= 14 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += (b.vz + (running ? speed * .3 : 0)) * dt; M4.compose(V.set(b.x, b.y, b.z), Q.setFromEuler(E3.set(b.life * 9, b.life * 7, 0)), V1); } else M4.makeScale(0, 0, 0); bits.setMatrixAt(i, M4); } bits.instanceMatrix.needsUpdate = true;
+  }
+  const menu = mode === 'menu', riding = pow.board > 0 && !pow.kuda, down = mode === 'crash' || mode === 'over';
+  swing = clamp(swing + (menu ? -dt * 2 : dt * 1.7), 0, 1); const sw = swing * swing * (3 - 2 * swing);
+  if (hero && mode !== 'pause') {
+    hero.position.set(pl.x, pl.y + (riding ? .26 : 0), 0); hero.rotation.set(0, menu ? .2 + Math.sin(time * .5) * .12 : mix(.2, Math.PI, sw) - pl.lean * .5, -pl.lean * .2);
+    if (menu) { const w = time % 9; w > 6.4 ? hero.show('wave', (time * 1.1) % 1, { loop: true, still: true, fade: .35 }) : hero.show('idle', time / 9, { loop: true, still: true, fade: .35 }); }
+    else if (down) hero.show('fall', clamp(crashT / .75, 0, 1), { fade: .12, still: crashT > .8 }); else { const m = moveNow(); perform(hero, m); }
+    hero.apply(dt, time, pow.kuda ? 1.3 : 1); hero.visible = !(running && pl.inv > 0 && pl.inv < 1.7 && !act && Math.floor(time * 14) % 2);
+  }
+  deck.visible = riding && !menu; if (riding) { deck.position.set(pl.x, pl.y + .17 + Math.sin(time * 6) * .03, 0); deck.rotation.set(0, Math.PI - pl.lean * .4 + Math.PI, -pl.lean * .3); }
+  kuda.visible = pow.kuda > 0; if (kuda.visible) { hero?.bone('handR').getWorldPosition(V); kuda.position.set(V.x, V.y + 1.62, V.z); kuda.rotation.y = time * 2; } glow.visible = pow.chaya > 0; glow.position.set(pl.x, pl.y + .9, 0);
+  if (vasu && mode !== 'pause') chase(dt, menu, down);
+  shop.visible = dist - start < 40; shop.position.set(aspect > 1.1 ? 4.7 : 3.6, 0, dist - start - 4.6); shop.rotation.y = -.42;
+  // camera
+  const tall = aspect < .8; if (menu) { const wide = aspect > 1.1; const hat = CHARS[ci].hat || 0; wantP.set(wide ? -.55 : .1, 1.4 + hat * .4, (tall ? 4.1 : 3.7) + hat * 1.3); wantL.set(wide ? -.85 : .12, (tall ? .98 : .86) + hat * .42, 0); fov = tall ? 46 : 40; }
+  else { const fly = pow.kuda ? 1.5 : 0; wantP.set(pl.x * .72, 3.75 + pl.y * .72 + fly * .3, tall ? 6.9 : 6.3); wantL.set(pl.x * .82, 1.2 + pl.y * .62, -7); fov = (tall ? 67 : 58) + clamp((speed - 17) * .35, 0, 7) + (pow.chaya && !calm ? 9 : 0); if (mode === 'crash' || mode === 'over') { wantP.set(pl.x * .7 + 1.9, 2.2 + pl.y, 4.6); wantL.set(pl.x, .7 + pl.y, .3); } }
+  const ck = 1 - Math.exp(-(menu ? 4 : swing < 1 ? 3.6 : 11) * dt); cp.lerp(wantP, ck); cl.lerp(wantL, ck); shake = Math.max(0, shake - dt); const sh = calm ? 0 : shake * .35; cam.position.set(cp.x + rnd(-sh, sh), cp.y + rnd(-sh, sh), cp.z); cam.lookAt(cl); if (Math.abs(cam.fov - fov) > .05) { cam.fov += (fov - cam.fov) * Math.min(1, 5 * dt); cam.updateProjectionMatrix(); }
+  bend.value.x += ((calm ? 0 : Math.sin(dist * .004) * .00055) - bend.value.x) * Math.min(1, dt); 
+  // keep the sky's horizon behind the far hills
+  cam.updateMatrixWorld(); V.set(cam.position.x, -14, -300).project(cam); const hz = clamp(V.y, -1, 1); skyM.uniforms.hz.value = hz; U.uT.value = time; U.uDist.value = dist; hills.forEach((h, i) => { h.position.x = -((dist * (.004 + i * .012)) % 60); });
+  V.set(.42 * Math.min(aspect, 1.2) / aspect, hz + .42, .5).unproject(cam).sub(cam.position).normalize(); U.uSunDir.value.copy(V); post.fog.sd.value.copy(V).transformDirection(cam.matrixWorldInverse);
+  const z = ZONES[zi(dist)], zn = ZONES[zi(dist + 160)]; R.info.reset(); post.render(z.wet ? 0 : z.left && z.left !== 'tea' || zn.left && zn.left !== 'tea' ? -.95 : null);
+}
+let prev = 0, slow = 0, frames = 0, seen = 0;
+function loop(t) { requestAnimationFrame(loop); const raw = (t - prev) / 1000; prev = t; if (document.hidden) return; frame(Math.min(raw || .016, .05)); // drop resolution if the phone struggles
+  if (mode === 'pause' || raw > 2 || ++seen < 10) return; // the first few frames are always slow
+  frames++; slow += raw; if (frames < 75 && (slow < 2.5 || frames < 3)) return; const ms = slow / frames; frames = slow = 0; if (ms < .025) return;
+  if (save.gfx === 'auto' && quality > 0 && (ms > .034 || dpr < 1.3)) setQuality(ms > .09 ? 0 : quality - 1); else if (dpr > .72) { dpr = Math.max(.7, dpr * .82); size(); }
+}
+function setQuality(q) { quality = q; dpr = Math.min(devicePixelRatio || 1, QUAL[q].dpr); post.set(QUAL[q]); size(); frames = slow = seen = 0; menuUI(); }
+function size() { const w = innerWidth, h = innerHeight; aspect = w / h; R.setPixelRatio(dpr); R.setSize(w, h, false); post.size(R.domElement.width, R.domElement.height); cam.aspect = aspect; cam.updateProjectionMatrix(); skyM.uniforms.asp.value = aspect; }
+addEventListener('resize', size);
+
+/* ---------- screens ---------- */
+let sheet = null, tt; const body = document.body, num = n => Math.floor(n).toLocaleString('en-IN');
+function toast(a, b, big) { $('toastA').textContent = a; $('toastB').textContent = b; const t = $('toast'); t.className = big ? 'on big' : 'on'; clearTimeout(tt); tt = setTimeout(() => { t.className = ''; }, big ? 2400 : 1700); }
+let hc = 0; function hud(now) {
+  if (!now && hc++ % 6) return; $('score').textContent = num(score); $('mult').textContent = '×' + mult() * (pow.sadya ? 2 : 1); $('cash').textContent = num(coins); $('boards').textContent = save.boards; $('ride').disabled = save.boards < 1 || pow.board > 0;
+  const z = ZONES[(zi(dist) + 1) % NZ], left = ZL - dist % ZL; $('next').textContent = `${z.name} in ${Math.ceil(left / 10) * 10} m`; $('nextbar').style.width = (100 - left / ZL * 100) + '%';
+  $('pow').innerHTML = Object.keys(pow).filter(k => pow[k] > 0).map(k => `<div><b>${PN[k][0]}</b><i style="width:${Math.min(100, pow[k] / (PN[k][2] || 20) * 100)}%"></i></div>`).join('');
+}
+let ci = Math.max(0, CHARS.findIndex(c => c.id === save.who));
+function turn(s) { ci = (ci + s + CHARS.length) % CHARS.length; const c = CHARS[ci]; if (save.owned.includes(c.id)) { save.who = c.id; store(); } $('cfrom').classList.add('wait'); setHero(c.id); Sound.play('tap'); menuUI(); }
+function menuUI() {
+  const c = CHARS[ci], own = save.owned.includes(c.id); $('cname').textContent = c.name; $('cml').textContent = c.ml; $('cfrom').textContent = c.from; $('purse').textContent = num(save.coins); $('best').textContent = num(save.best);
+  $('go').textContent = own ? 'Run' : save.coins >= c.price ? `Unlock for ${num(c.price)} coins` : `${num(c.price - save.coins)} more coins to unlock`; $('go').disabled = !own && save.coins < c.price; $('where').textContent = `From ${ZONES[save.from].name}`; $('sound').textContent = save.mute ? 'Sound off' : 'Sound on'; $('sound2').textContent = $('sound').textContent; $('gfx').textContent = $('gfx2').textContent = `Graphics: ${save.gfx === 'auto' ? 'Auto' : QUAL[save.gfx].name}`;
+  $('dots').innerHTML = CHARS.map((x, i) => `<i class="${i === ci ? 'on' : ''}${save.owned.includes(x.id) ? ' own' : ''}"></i>`).join('');
+}
+function screen(m) { mode = m; if (m === 'menu' || m === 'over') $('toast').className = ''; body.dataset.mode = m; }
+function toMenu() { Sound.music(false); const c = CHARS.findIndex(x => x.id === save.who); ci = c < 0 ? 0 : c; setHero(save.who); reset(save.from); screen('menu'); swing = 0; objs.forEach(o => drop(o.m)); objs = []; coinsL = []; spawnD = dist + 48; menuUI(); }
+function go() {
+  Sound.start(); const c = CHARS[ci]; if (!save.owned.includes(c.id)) { if (save.coins < c.price) return; save.coins -= c.price; save.owned.push(c.id); save.who = c.id; store(); menuUI(); Sound.play('goal'); burst(0, 1.4, 40, [0xffcf2b, 0xe0246a, 0x37c871, 0xffffff], 5); return; }
+  if (!hero || !vasu || wantHero !== save.who) return; closeSheet(); if (!save.seen) { save.seen = true; store(); open('help'); $('helpgo').hidden = false; return; } begin();
+}
+function begin() { closeSheet(); $('helpgo').hidden = true; reset(save.from); swing = 0; gap = 6; trail.length = 0; act = null; screen('run'); hud(true); Sound.start(); Sound.restart(); Sound.tempo(108); Sound.music(true); document.activeElement?.blur?.(); }
+function pause() { if (mode !== 'run') return; screen('pause'); Sound.music(false); store(); $('resume').focus(); }
+function resume() { if (mode !== 'pause') return; Sound.start(); screen('run'); Sound.music(true); document.activeElement?.blur?.(); }
+function over() {
+  screen('over'); const best = score > save.best && score > 0; if (best) save.best = Math.floor(score); save.coins += coins - banked; banked = coins; store(); $('why').textContent = why; $('oscore').textContent = num(score); $('odist').textContent = num(dist - start) + ' m'; $('ocoins').textContent = num(coins); $('obest').textContent = best ? 'New best!' : num(save.best);
+  $('pay').textContent = `Pay the tea bill: ${bill} coins`; $('pay').disabled = save.coins < bill; $('opurse').textContent = `You have ${num(save.coins)} coins`; }
+function pay() { if (save.coins < bill) return; save.coins -= bill; bill *= 2; objs = objs.filter(o => { if (o.d - dist < 45) { drop(o.m); return false; } return true; }); pl.y = 0; pl.vy = 0; pl.ground = true; pl.inv = 2; pl.near = 0; pl.slide = 0; pl.x = pl.lane * LANE; pl.from = pl.lane; store(); screen('run'); Sound.start(); Sound.music(true); toast('Bill paid', 'Off you go'); hud(true); document.activeElement?.blur?.(); }
+function open(id) { closeSheet(); sheet = $(id); sheet.hidden = false; if (id === 'map') drawMap(); if (id === 'goals') drawGoals(); sheet.querySelector('button').focus({ preventScroll: true }); Sound.play('tap'); }
+function closeSheet() { if (sheet) sheet.hidden = true; sheet = null; }
+function drawGoals() { $('gtitle').textContent = `Finish all three for score ×${mult() + 1}`; $('glist').innerHTML = goals.map((g, i) => `<li><span>${g.text}</span><b>${num(Math.min(save.prog[i], g.n))} of ${num(g.n)}</b><i><u style="width:${Math.min(100, save.prog[i] / g.n * 100)}%"></u></i></li>`).join(''); $('stock').textContent = `You have ${save.boards}. Each one takes a crash for you.`; $('buyboard').disabled = save.coins < 80; }
+
+/* ---------- map ---------- */
+const OUT = [[75,12.79],[74.98,12.73],[75.05,12.66],[75.15,12.68],[75.2,12.63],[75.28,12.61],[75.34,12.46],[75.42,12.37],[75.48,12.29],[75.58,12.15],[75.72,12.06],[75.88,11.94],[76.11,11.97],[76.12,11.84],[76.33,11.73],[76.43,11.63],[76.23,11.56],[76.24,11.46],[76.41,11.43],[76.54,11.35],[76.45,11.18],[76.7,11.23],[76.74,11.05],[76.65,10.92],[76.82,10.86],[76.9,10.77],[76.87,10.63],[76.8,10.63],[76.82,10.3],[76.97,10.21],[77.16,10.35],[77.25,10.22],[77.26,10.12],[77.19,10.09],[77.26,9.96],[77.2,9.89],[77.23,9.79],[77.15,9.61],[77.34,9.6],[77.4,9.5],[77.27,9.29],[77.25,9.14],[77.13,9.01],[77.24,8.86],[77.16,8.74],[77.27,8.54],[77.19,8.49],[77.13,8.38],[77.1,8.3],[76.97,8.39],[76.55,8.9],[76.46,9.14],[76.34,9.42],[76.24,9.96],[76.17,10.17],[76.03,10.53],[75.91,10.79],[75.83,11.12],[75.68,11.45],[75.54,11.68],[75.45,11.78],[75.3,11.94],[75.19,12.1],[74.97,12.5],[74.87,12.75]];
+const px = ([a, b]) => [(a - 74.55) * 98, (12.95 - b) * 100].map(n => +n.toFixed(1)); let sel = save.from;
+function drawMap() {
+  const P = ZONES.map(z => px(z.at)); let r = `M${P[0]}`; for (let i = 1; i < NZ; i++) { const [a, b] = P[i - 1], [c, d] = P[i]; r += `Q${(a + c) / 2 + (d - b) * .12},${(b + d) / 2 - (c - a) * .12} ${c},${d}`; }
+  const LB = { kovalam: [-14, 5, 'end'], alappuzha: [-14, 6, 'end'], kochi: [-14, 1, 'end'], munnar: [4, 24, 'middle'], thrissur: [-14, 0, 'end'], bekal: [15, 4, 'start'] };
+  const hill = (x, y, s) => `<path d="M${x - 11 * s},${y}Q${x},${y - 22 * s} ${x + 11 * s},${y}Z" fill="#1c7a45"/><path d="M${x - 1},${y - 11 * s}Q${x + 5 * s},${y - 8 * s} ${x + 11 * s},${y}H${x}Z" fill="#136338"/>`;
+  $('msvg').innerHTML = `<path d="M${OUT.map(px).join('L')}Z" fill="#0b5f6b" transform="translate(5 7)"/><path d="M${OUT.map(px).join('L')}Z" fill="#46b257" stroke="#ffe9a8" stroke-width="3" stroke-linejoin="round"/>${[[118, 118, 1], [150, 128, .8], [226, 250, 1], [262, 292, 1.2], [246, 356, 1.1], [255, 404, 1]].map(a => hill(...a)).join('')}
+    <g fill="none" stroke="#8fe0e0" stroke-width="2" stroke-linecap="round" opacity=".7">${[[24, 250], [70, 330], [36, 400], [120, 440], [20, 120]].map(([x, y]) => `<path d="M${x},${y}q7,-6 14,0t14,0"/>`).join('')}</g><text x="54" y="205" class="sea">Arabian Sea</text>
+    <path d="${r}" fill="none" stroke="#fff" stroke-width="4" stroke-dasharray="1 9" stroke-linecap="round"/>${ZONES.map((z, i) => { const [x, y] = P[i], [dx, dy, an] = LB[z.id], ok = i <= save.reach; return `<g class="stop${ok ? ' ok' : ''}${i === sel ? ' sel' : ''}" data-i="${i}" tabindex="0" role="button" aria-label="${z.name}${ok ? '' : ', not reached yet'}"><circle cx="${x}" cy="${y}" r="21" fill="transparent"/><circle class="p" cx="${x}" cy="${y}" r="9"/><text x="${x + dx}" y="${y + dy}" text-anchor="${an}">${z.name}</text></g>`; }).join('')}`;
+  const z = ZONES[sel], ok = sel <= save.reach; $('mname').textContent = `${z.name}, ${z.ml}`; $('mnote').textContent = ok ? z.note : `${z.note}. Run here from ${ZONES[sel - 1].name} to unlock it.`; $('mgo').disabled = !ok; $('mgo').textContent = ok ? 'Start here' : 'Not reached yet';
+}
+const stopAt = e => { const g = e.target.closest('.stop'); if (!g) return; sel = +g.dataset.i; drawMap(); $('msvg').querySelector('.sel').focus(); Sound.play('tap'); };
+$('msvg').addEventListener('click', stopAt); $('msvg').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); stopAt(e); } });
+$('mgo').onclick = () => { save.from = sel; store(); closeSheet(); toMenu(); go(); };
+
+const on = (id, f) => { $(id).onclick = e => { Sound.start(); f(e); }; };
+on('go', go); on('prevc', () => turn(-1)); on('nextc', () => turn(1)); on('bmap', () => { sel = save.from; open('map'); }); on('bgoals', () => open('goals')); on('bhelp', () => { $('helpgo').hidden = true; open('help'); }); on('helpgo', begin); on('bpause', pause); on('resume', resume); on('quit', () => { save.coins += coins - banked; store(); toMenu(); }); on('ride', useBoard); on('pay', pay); on('again', begin); on('home', toMenu);
+on('buyboard', () => { if (save.coins < 80) return; save.coins -= 80; save.boards++; store(); drawGoals(); menuUI(); Sound.play('power'); }); const flip = () => { save.mute = !save.mute; Sound.mute(save.mute); store(); menuUI(); }; on('sound', flip); on('sound2', flip);
+const cycle = () => { const o = ['auto', 0, 1, 2]; save.gfx = o[(o.indexOf(save.gfx) + 1) % 4]; store(); setQuality(save.gfx === 'auto' ? matchMedia('(pointer: coarse)').matches ? 1 : 2 : save.gfx); Sound.play('tap'); }; on('gfx', cycle); on('gfx2', cycle);
+document.querySelectorAll('.close').forEach(b => b.onclick = closeSheet); document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); }); addEventListener('blur', pause);
+
+/* ---------- boot ---------- */
+async function boot(old) {
+  try { await Promise.race([Promise.all([document.fonts.load(`800 40px "Baloo Chettan 2"`, 'ചായക്കട'), document.fonts.load(`800 40px "Baloo Chettan 2"`, 'Kochi')]), new Promise(r => setTimeout(r, 3000))]); } catch {}
+  Sound.mute(save.mute); size(); const say = t => { $('load').lastChild.textContent = t; }; say('Planting coconut trees'); try { await loadPhotos(quality > 0 && !matchMedia('(pointer: coarse)').matches, f => say(`Planting coconut trees, ${Math.round(f * 100)}%`)); } catch (e) { console.warn('photos', e); } say('Waking up Vasu chettan'); try { await Promise.all([callVasu(), setHero(save.who)]); } catch {} if (!hero || !vasu) { $('load').lastChild.textContent = 'Could not load the characters. Check your connection and reload.'; return; } toMenu(); if (old?.run) { reset(0); start = old.run.start; dist = old.run.dist; clearWorld(); spawnD = dist + 50; tileD = Math.floor(dist / TL) * TL - TL; propD = propD.map(() => dist - 10); fill(); score = old.run.score; coins = old.run.coins; banked = old.run.banked || 0; runT = old.run.t; screen('pause'); hud(true); paint(1); }
+  cp.copy(aspect > 1.1 ? V.set(-.55, 1.35, 3.7) : V.set(.1, 1.4, 4.1)); $('load').remove(); requestAnimationFrame(t => { prev = t; loop(t); });
+  // build the rest of the models quietly so nothing hitches mid-run
+  const q = [...Object.keys(ROAD).filter(k => k !== 'gate').map(k => [k, ROAD]), ...Object.keys(PICK).map(k => [k, PICK]), ...ZONES.flatMap((z, i) => [['tile' + i, TILES], ['gate' + i, TILES], ...[...z.near, ...z.far].map(k => [k, PROPS])])];
+  (function warm() { for (let i = 0; i < 2 && q.length; i++) { const [k, l] = q.shift(); protos[k] || (protos[k] = l[k]()); } if (q.length) setTimeout(warm, 30); })();
+}
+const hot = window.claude?.hot; hot?.snapshot?.(() => (mode === 'run' || mode === 'pause') ? { run: { start, dist, score, coins, banked, t: runT } } : {}); hot?.ready ? hot.ready(boot) : boot(hot?.data ?? {});
+window.ottam = { get s() { return { mode, dist, score, coins, speed, objs, coinsL, picks, pl, pow, save, start }; }, move, jump, duck, grab, frame, reset, setHero, get hero() { return hero; }, get vasu() { return vasu; }, get gap() { return gap; }, trail, warp(d) { dist = d; }, crash, over, R, cam, post, setQuality, U, sun, fillL, hemi };
+}

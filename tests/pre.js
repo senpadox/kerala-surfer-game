@@ -1,0 +1,1 @@
+module.exports=async p=>{await p.evaluate(()=>{window.requestAnimationFrame=()=>0;const R=ottam.post,rr=R.render;R.render=()=>{};window.sim=(n,dt=1/40)=>{for(let i=0;i<n;i++)ottam.frame(dt)};window.draw=()=>{R.render=rr;ottam.frame(.0001);R.render=()=>{}};ottam.s.save.seen=true})};

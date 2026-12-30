@@ -1,0 +1,5 @@
+// close-ups of props lined up on a plain stage: node props.js out name@x,z ... | cam
+const [out,list,camS]=process.argv.slice(2);require('./lib')(1500,720,async(p,S)=>{await require('./pre2')(p,2);await p.evaluate(([list,camS])=>{const o=ottam;const z=+(camS.split('|')[2]||4);o.reset(z);for(let i=0;i<40;i++){o.s.pl.inv=9;sim(1,.05)}const sc=o.vasu.parent.parent;const keep=new Set(['Light']);sc.traverse(q=>{});
+for(const ob of [...o.s.objs])ob.m.visible=false;for(const c of sc.children){if(c.kind&&!/^tile/.test(c.kind))c.visible=false}o.hero.visible=o.vasu.visible=false;o.vasu.parent.visible=false;
+for(const it of list.split(' ')){const [n,q]=it.split('@');const [x,zz,ry=0]=q.split(',').map(Number);const m=(PROPS[n]||ROAD[n])();m.position.set(x,0,zz);m.rotation.y=ry;m.traverse(k=>k.castShadow=true);sc.add(m)}
+const [a,b]=camS.split('|').map(s=>s.split(',').map(Number));const cam=o.cam,lk=cam.lookAt.bind(cam);cam.lookAt=()=>{cam.position.set(...a);lk(...b)};draw()},[list,camS]);await p.addStyleTag({content:'.scr,#toast{display:none!important}'});await p.screenshot({path:S+out+'.png'})})
