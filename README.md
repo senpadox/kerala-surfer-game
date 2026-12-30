@@ -2,15 +2,21 @@
 
 **Ottam (ഓട്ടം, "run")** is a 3D endless runner set in Kerala. You forgot to pay for your tea, and Vasu chettan is right behind you.
 
-## Play
+## [▶ Play in your browser](https://sabuchristiano-web.github.io/kerala-surfer-game/)
 
-Open `index.html` in a browser, or serve the folder:
+Works on phones and computers. The first load is about 9 MB. If it feels slow, tap **Graphics** and choose **Fast**.
+
+## Run it on your own computer
+
+Serve the folder:
 
 ```
 python3 -m http.server
 ```
 
 then go to http://localhost:8000. It needs the internet for the Three.js library and the font.
+
+## Controls
 
 | Move | Phone | Computer |
 |---|---|---|
