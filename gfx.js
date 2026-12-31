@@ -1,9 +1,10 @@
+const COARSE = matchMedia('(pointer: coarse)').matches, ANI = COARSE ? 3 : 8;
 // Cinematic rendering for Ottam: surface shading, water, reflections and the screen effects.
 // U holds every value shared between shaders; game.js updates it once a frame.
 const texPix = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); texPix.needsUpdate = true;
 const v1 = x => ({ value: x }), U = {
   bend: v1(new THREE.Vector2(0, -.0009)), tNorm: v1(null), tRefl: v1(texPix), uRes: v1(new THREE.Vector2(1, 1)), uT: v1(0), uDist: v1(0), uHi: v1(1), uRefl: v1(0), uClip: v1(-99),
-  uWet: v1(0), uCaus: v1(0), uGlow: v1(1), uSky: v1(new THREE.Color()), uSun: v1(new THREE.Color()), uSunDir: v1(new THREE.Vector3(0, .4, -1)), uTaps: v1(12),
+  uWet: v1(0), uCaus: v1(0), uGlow: v1(1), uSky: v1(new THREE.Color()), uSun: v1(new THREE.Color()), uSunDir: v1(new THREE.Vector3(0, .4, -1)), uTaps: v1(12), uWc: v1(1), uFog: v1(new THREE.Vector2(50, 165)),
   tPh: v1(null), tPn: v1(null), uAvg: v1(Array.from({ length: 24 }, () => new THREE.Vector4(1, 1, 1, 0))), uPh: v1(0), tLeaf: v1(texPix),
 };
 const bend = U.bend;
@@ -33,7 +34,7 @@ const NOISE = `
 })();
 
 /* ---------- photographs, stacked into one texture array so everything can share a material ---------- */
-const arrTex = (data, s, n, srgb) => { const t = new THREE.DataArrayTexture(data, s, s, n); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = s > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.generateMipmaps = s > 1; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
+const arrTex = (data, s, n, srgb) => { const t = new THREE.DataArrayTexture(data, s, s, n); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = s > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.generateMipmaps = s > 1; t.anisotropy = ANI; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
 U.tPh.value = U.tPn.value = arrTex(new Uint8Array(4).fill(255), 1, 1);
 async function loadPhotos(big, tick) {
   const pic = src => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = src; }), L = PHOTOS.layers, A = big ? 1024 : 512, B = 512, col = new Uint8Array(A * A * 4 * L.length), nr = new Uint8Array(B * B * 4 * L.length);
@@ -41,7 +42,7 @@ async function loadPhotos(big, tick) {
   const into = async (src, s, out, i) => { const im = await pic(src); c.width = c.height = s; x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, s, s); out.set(x.getImageData(0, 0, s, s).data, i * s * s * 4); };
   for (let i = 0; i < L.length; i++) { await into(L[i].map, A, col, i); await into(L[i].nr, B, nr, i); U.uAvg.value[i].set(...L[i].avg, L[i].own); tick?.((i + 1) / L.length); }
   U.tPh.value = arrTex(col, A, L.length, true); U.tPn.value = arrTex(nr, B, L.length); U.uPh.value = 1;
-  const lf = new THREE.Texture(await pic(PHOTOS.leaves)); lf.flipY = false; lf.colorSpace = THREE.SRGBColorSpace; lf.anisotropy = 8; lf.needsUpdate = true; U.tLeaf.value = lf; LEAF.map = lf; LEAF.needsUpdate = true;
+  const lf = new THREE.Texture(await pic(PHOTOS.leaves)); lf.flipY = false; lf.colorSpace = THREE.SRGBColorSpace; lf.anisotropy = ANI; lf.needsUpdate = true; U.tLeaf.value = lf; LEAF.map = lf; LEAF.needsUpdate = true;
 }
 
 /* ---------- soft shadows: edges blur more the further they fall from what casts them ---------- */
@@ -56,7 +57,29 @@ THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fra
     for (int i = 0; i < 16; i++) { if (float(i) >= uTaps) break; float r = sqrt((float(i) + .5) / uTaps), k = a + float(i) * 2.39996; lit += texture2DCompare(map, c.xy + vec2(cos(k), sin(k)) * r * pen / size, c.z); }
     return lit / uTaps;
   }
+  float liteShadow(sampler2D map, vec2 size, float bias, vec4 c) { // four fixed lookups
+    c.xyz /= c.w; c.z += bias; if (c.x < 0. || c.x > 1. || c.y < 0. || c.y > 1. || c.z > 1.) return 1.; vec2 t = .8 / size;
+    return (texture2DCompare(map, c.xy + vec2(-t.x, -t.y * .4), c.z) + texture2DCompare(map, c.xy + vec2(t.x * .4, -t.y), c.z) + texture2DCompare(map, c.xy + vec2(t.x, t.y * .4), c.z) + texture2DCompare(map, c.xy + vec2(-t.x * .4, t.y), c.z)) * .25;
+  }
 `);
+
+/* ---------- light lighting: the same sun, sky and shadows worked out with a fraction of the sums ---------- */
+// LITE 0 is the full cinematic shader (Ultra), 1 keeps the relief in the photos (High), 2 drops it (Fast).
+const SURF = [], setLite = n => { for (const m of SURF) if (m.defines.LITE !== n) { m.defines.LITE = n; m.needsUpdate = true; } };
+const LITE_LIGHT = kind => `
+  vec3 Vd = normalize(vViewPosition), Ls = directionalLights[0].direction, Lc = directionalLights[0].color; float nl = dot(normal, Ls), nv = saturate(dot(normal, Vd)), up = inverseTransformDirection(normal, viewMatrix).y * .5 + .5, sh = 1.;
+  #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+    if (receiveShadow && nl > 0.) sh = liteShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, directionalLightShadows[0].shadowBias, vDirectionalShadowCoord[0]);
+  #endif
+  vec3 lit = Lc * max(0., nl) * sh, base = diffuseColor.rgb * (1. - metalnessFactor), spec = mix(vec3(.04), diffuseColor.rgb, metalnessFactor);
+  ${kind === 'LEAF' ? 'lit += Lc * vec3(1.05, 1.15, .45) * (max(0., (nl + .5) / 1.5) - max(0., nl) + pow(saturate(dot(Vd, -Ls) * .5 + .5), 3.) * .75);' : kind === 'HUMAN' ? 'lit += Lc * vec3(.95, .34, .2) * vM.z * (max(0., (nl + .65) / 1.65) - max(0., nl)) * .6; lit *= 1.1;' : ''}
+  lit += directionalLights[1].color * max(0., dot(normal, directionalLights[1].direction));
+  lit += mix(hemisphereLights[0].groundColor, hemisphereLights[0].skyColor, up) + 3.1416 * ${kind === 'GROUND' ? '.3' : '.55'} * mix(hemisphereLights[0].groundColor * .22, uSky, up);
+  reflectedLight.directDiffuse = base * lit * RECIPROCAL_PI;
+  float gl = 1. - roughnessFactor; reflectedLight.indirectSpecular = spec * uSky * (.25 + .75 * gl) + uSky * (gl * gl * .5) * pow(1. - nv, 4.);
+  if (gl > .3) { float e = exp2(3. + gl * 7.); reflectedLight.directSpecular = spec * Lc * sh * pow(saturate(dot(normal, normalize(Ls + Vd))), e) * (e + 2.) * .06; }
+  ${kind === 'HUMAN' ? 'reflectedLight.directSpecular += (uSky * .5 + Lc * .3) * pow(1. - nv, 3.2) * (.25 + .75 * smoothstep(-.5, .7, normal.y)) * .32;' : ''}`;
+const lighten = (s, kind, extra = '') => { for (const [a, c] of [['#include <lights_physical_fragment>', ''], ['#include <lights_fragment_begin>', LITE_LIGHT(kind) + extra], ['#include <lights_fragment_maps>', ''], ['#include <lights_fragment_end>', '']]) { if (!s.fragmentShader.includes(a)) console.warn('shader hook missing', a); s.fragmentShader = s.fragmentShader.replace(a, c); } };
 
 /* ---------- surfaces ---------- */
 const BEND_GLSL = `
@@ -79,14 +102,19 @@ function bendMat(m) {
 // vM: roughness, metalness, light passing through (skin, leaves), glow. Glow of -1 marks the road.
 function surface(kind) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: kind === 'GROUND' ? THREE.FrontSide : THREE.DoubleSide, envMapIntensity: kind === 'GROUND' ? .3 : .6 });
-  m.defines = { ...m.defines, [kind]: 1 }; if (kind === 'HUMAN') m.defines.CHAR = 1; const mapped = kind === 'HUMAN' || kind === 'VEHICLE'; if (mapped) m.defines.HUMAN = 1; m.customProgramCacheKey = () => 'surf' + kind;
+  m.defines = { ...m.defines, [kind]: 1, LITE: 0 }; SURF.push(m); if (kind === 'HUMAN') m.defines.CHAR = 1; const mapped = kind === 'HUMAN' || kind === 'VEHICLE'; if (mapped) m.defines.HUMAN = 1; m.customProgramCacheKey = () => 'surf' + kind;
   m.onBeforeCompile = s => {
-    share(s, (mapped ? 'attribute float aSkin;' : 'attribute vec4 aMat; attribute vec3 aTex; varying vec3 vT;') + ' varying vec3 vO, vON; varying vec4 vM;');
+    const lite = m.defines.LITE; share(s, (mapped ? 'attribute float aSkin;' : 'attribute vec4 aMat; attribute vec3 aTex; varying vec3 vT;') + ' varying vec3 vO, vON; varying vec4 vM;');
     s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vO = position; vON = normal; vM = ' + (kind === 'VEHICLE' ? 'vec4(.6, 0., 0., aSkin);' : mapped ? 'vec4(.6, 0., aSkin, 0.);' : 'aMat; vT = aTex;'));
     const put = (a, b) => { if (!s.fragmentShader.includes(a)) console.warn('shader hook missing', a); s.fragmentShader = s.fragmentShader.replace(a, a + '\n' + b); };
     s.fragmentShader = `varying vec3 vW, vO, vON; varying vec4 vM; uniform sampler2D tNorm, tRefl; uniform vec2 uRes; uniform float uT, uDist, uHi, uRefl, uClip, uWet, uCaus, uGlow; uniform vec3 uSky;
       ${mapped ? '' : 'varying vec3 vT; uniform mediump sampler2DArray tPh, tPn; uniform vec4 uAvg[24]; uniform float uPh; uniform mat3 normalMatrix;'}
-      ${NOISE}\n` + s.fragmentShader.replace('void main() {', 'void main() { if (vW.y < uClip) discard; float puddle = 0., road = step(vM.w, -.5); vec2 wp = vec2(vW.x, vW.z - uDist);');
+      ${NOISE}
+ #if LITE > 1
+ #define PN(u) vec3(.5, .5, .62)
+ #else
+ #define PN(u) texture(tPn, vec3(u, L)).rgb
+ #endif\n` + s.fragmentShader.replace('void main() {', 'void main() { if (vW.y < uClip) discard; float puddle = 0., road = step(vM.w, -.5); vec2 wp = vec2(vW.x, vW.z - uDist);');
     put('#include <color_fragment>', `
       vec3 aN = abs(vON); vec2 tp = aN.y > aN.x && aN.y > aN.z ? vO.xz : aN.x > aN.z ? vO.zy : vO.xy; float far = smoothstep(70., 25., vViewPosition.z), rough0 = vM.x;
       #ifndef HUMAN
@@ -99,19 +127,24 @@ function surface(kind) {
         #endif
         vec3 nn = normalize(vON), bw = pow(abs(nn), vec3(uHi > .5 ? 7. : 60.)); bw /= bw.x + bw.y + bw.z; vec3 tx, nr; float L = vT.x;
         if (abs(L - 11.) < .5 || abs(L - 13.) < .5) { // roofs: courses run level, tiles run down the slope
-          vec2 h = normalize(vec2(-nn.z, nn.x) + 1e-5); vec2 u = vec2(dot(vO.xz, h), -vO.y / max(.32, length(nn.xz))) / vT.y; tx = texture(tPh, vec3(u, L)).rgb; nr = texture(tPn, vec3(u, L)).rgb; vec2 b = nr.rg * 2. - 1.; phN = vec3(h.x * b.x, b.y * .7, h.y * b.x);
+          vec2 h = normalize(vec2(-nn.z, nn.x) + 1e-5); vec2 u = vec2(dot(vO.xz, h), -vO.y / max(.32, length(nn.xz))) / vT.y; tx = texture(tPh, vec3(u, L)).rgb; nr = PN(u); vec2 b = nr.rg * 2. - 1.; phN = vec3(h.x * b.x, b.y * .7, h.y * b.x);
         } else {
           tx = vec3(0.); nr = vec3(0.);
-          if (bw.x > .02) { vec2 u = vec2(q3.z, -q3.y); vec3 s = texture(tPn, vec3(u, L)).rgb; tx += bw.x * texture(tPh, vec3(u, L)).rgb; nr += bw.x * s; phN += bw.x * vec3(0., s.g * 2. - 1., s.r * 2. - 1.); }
-          if (bw.y > .02) { vec2 u = q3.xz; vec3 s = texture(tPn, vec3(u, L)).rgb; vec3 a = texture(tPh, vec3(u, L)).rgb;
+          if (bw.x > .02) { vec2 u = vec2(q3.z, -q3.y); vec3 s = PN(u); tx += bw.x * texture(tPh, vec3(u, L)).rgb; nr += bw.x * s; phN += bw.x * vec3(0., s.g * 2. - 1., s.r * 2. - 1.); }
+          if (bw.y > .02) { vec2 u = q3.xz; vec3 s = PN(u); vec3 a = texture(tPh, vec3(u, L)).rgb;
             #ifdef GROUND
               if (uHi > .5) a = mix(a, texture(tPh, vec3(u.yx * .37 + .31, L)).rgb, .25 + .6 * smoothstep(.3, .6, g_n(wp * .17))); // break up the repeat
             #endif
             tx += bw.y * a; nr += bw.y * s; phN += bw.y * vec3(s.r * 2. - 1., 0., 1. - s.g * 2.); }
-          if (bw.z > .02) { vec2 u = vec2(q3.x, -q3.y); vec3 s = texture(tPn, vec3(u, L)).rgb; tx += bw.z * texture(tPh, vec3(u, L)).rgb; nr += bw.z * s; phN += bw.z * vec3(s.r * 2. - 1., s.g * 2. - 1., 0.); }
+          if (bw.z > .02) { vec2 u = vec2(q3.x, -q3.y); vec3 s = PN(u); tx += bw.z * texture(tPh, vec3(u, L)).rgb; nr += bw.z * s; phN += bw.z * vec3(s.r * 2. - 1., s.g * 2. - 1., 0.); }
         }
         vec4 av = uAvg[int(L + .5)]; diffuseColor.rgb = mix(diffuseColor.rgb * tx / av.rgb, tx, vT.z < 0. ? av.a : vT.z); phR = nr.b;
       }
+      #if LITE > 0
+        #ifdef GROUND // broad stains and puddles from one lookup
+          float n1 = texture2D(tNorm, wp * .017).b; diffuseColor.rgb *= .8 + .4 * n1; puddle = uWet * step(.5, vON.y) * smoothstep(.55, .72, texture2D(tNorm, wp * vec2(.013, .0061) + .3).b) * step(abs(vW.x), 5.2) * step(-.02, vW.y); diffuseColor.rgb *= (1. - uWet * .28 * step(abs(vW.x), 5.3)) * (1. - puddle * .45);
+        #endif
+      #else
       if (uHi > .5) {
         #ifdef GROUND
           float n1 = g_fbm(wp * .55), n2 = g_fbm(wp * 3.1 + 5.);
@@ -122,6 +155,7 @@ function surface(kind) {
           diffuseColor.rgb *= mix(1., .82 + .36 * g_fbm(tp * 2.3 + vO.y * .7), smoothstep(.3, .8, rough0) * (phR < 0. ? .8 : .35));
         #endif
       }
+      #endif
       #endif`);
     put('#include <roughnessmap_fragment>', '#ifndef HUMAN\n roughnessFactor = phR < 0. ? vM.x : vM.x * mix(1., phR * 1.25, .8); if (uHi > .5) roughnessFactor = clamp(roughnessFactor + (g_n(tp * 5.) - .5) * .22 * step(.25, vM.x), .05, 1.);\n#ifdef GROUND\n roughnessFactor = mix(roughnessFactor, roughnessFactor * .62, uWet * road); roughnessFactor = mix(roughnessFactor, .06, puddle);\n#endif\n#endif');
     put('#include <metalnessmap_fragment>', mapped ? '' : 'metalnessFactor = vM.y;');
@@ -136,9 +170,13 @@ function surface(kind) {
         vec3 dn = aN.y > aN.x && aN.y > aN.z ? vec3(g.x, 0., g.y) : aN.x > aN.z ? vec3(0., g.y, g.x) : vec3(g, 0.);
         normal = normalize(normal + mat3(viewMatrix) * dn * far * .8);
       }
+      #if LITE < 2
       normal = normalize(normal + normalMatrix * phN * (1. - puddle) * mix(.35, 1.15, far));
+      #endif
       #endif`);
-    put('#include <lights_fragment_end>', `
+    if (lite) { lighten(s, kind, `
+      ${kind === 'PICKUP' ? 'totalEmissiveRadiance += diffuseColor.rgb * 1.1;' : ''} totalEmissiveRadiance += diffuseColor.rgb * max(0., vM.w) * uGlow;`); if (kind === 'VEHICLE' || lite > 1) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', ''); }
+    else put('#include <lights_fragment_end>', `
       #if NUM_DIR_LIGHTS > 0
         vec3 Ls = directionalLights[0].direction, Lc = directionalLights[0].color; float nl = dot(normal, Ls), nv = saturate(dot(normal, geometryViewDir));
         // subsurface scattering: light wraps round skin and shines through leaves
@@ -171,14 +209,15 @@ function surface(kind) {
 }
 // Leaves: cut out of a photo, lit through from behind, and moved by the wind.
 const LEAF = new THREE.MeshStandardMaterial({ map: texPix, vertexColors: true, side: THREE.DoubleSide, alphaTest: .42, roughness: .62, metalness: 0, envMapIntensity: .5 });
+LEAF.defines = { ...LEAF.defines, LITE: 0 }; SURF.push(LEAF);
 LEAF.customProgramCacheKey = () => 'leaf';
 LEAF.onBeforeCompile = s => {
   share(s, 'attribute float aSway; uniform float uT;'); const put = (a, b) => { s.fragmentShader = s.fragmentShader.replace(a, a + '\n' + b); };
   s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
     vec3 o_ = (modelMatrix * vec4(0., 0., 0., 1.)).xyz; float w_ = sin(uT * 1.7 + position.x * .7 + position.z * .5 + o_.x) + .5 * sin(uT * 3.9 + position.y * 1.3 + o_.x * 2.); transformed += vec3(w_ * .07, w_ * .035, cos(uT * 1.3 + position.y) * .05) * aSway;`);
-  s.fragmentShader = 'uniform float uClip; varying vec3 vW;\n' + s.fragmentShader.replace('void main() {', 'void main() { if (vW.y < uClip) discard;').replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
+  s.fragmentShader = 'uniform float uClip; uniform vec3 uSky; varying vec3 vW;\n' + s.fragmentShader.replace('void main() {', 'void main() { if (vW.y < uClip) discard;').replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
   put('#include <map_fragment>', 'vec2 px_ = vMapUv * vec2(2048., 1024.); vec2 dx_ = dFdx(px_), dy_ = dFdy(px_); diffuseColor.a *= 1. + max(0., .5 * log2(max(dot(dx_, dx_), dot(dy_, dy_)))) * .28;');
-  put('#include <lights_fragment_end>', `
+  if (LEAF.defines.LITE) lighten(s, 'LEAF'); else put('#include <lights_fragment_end>', `
     #if NUM_DIR_LIGHTS > 0
       vec3 Ls = directionalLights[0].direction, Lc = directionalLights[0].color; float nl = dot(normal, Ls), thru = pow(saturate(dot(geometryViewDir, -Ls) * .5 + .5), 3.);
       reflectedLight.directDiffuse += Lc * RECIPROCAL_PI * diffuseColor.rgb * vec3(1.05, 1.15, .45) * (max(0., (nl + .5) / 1.5) - max(0., nl) + thru * .75);
@@ -187,35 +226,60 @@ LEAF.onBeforeCompile = s => {
 const MAT = surface('PROP'), GMAT = surface('GROUND');
 
 /* ---------- sky and water ---------- */
-const skyM = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { top: v1(new THREE.Color()), bot: v1(new THREE.Color()), sc: v1(new THREE.Color()), asp: v1(1), t: U.uT, hz: v1(0), mir: v1(0), at: v1(new THREE.Vector3(.42, .42, .3)) },
+const skyM = new THREE.ShaderMaterial({ depthWrite: false, uniforms: { top: v1(new THREE.Color()), bot: v1(new THREE.Color()), sc: v1(new THREE.Color()), asp: v1(1), t: U.uT, hz: v1(0), mir: v1(0), at: v1(new THREE.Vector3(.42, .42, .3)) },
   vertexShader: 'varying vec2 v; void main(){ v = position.xy; gl_Position = vec4(position.xy, 1., 1.); }',
   fragmentShader: `varying vec2 v; uniform vec3 top, bot, sc, at; uniform float asp, t, hz, mir; ${NOISE}
     void main(){ float up = mir > .5 ? abs(v.y - hz) : max(0., v.y - hz); vec3 c = mix(bot, top, smoothstep(0., .85, up)); vec2 p = vec2((mir > .5 ? -v.x : v.x) * asp, up);
       float d = distance(p, vec2(at.x * min(asp, 1.2), at.y)); float clr = 1. - at.z; c += sc * (exp(-d * 5.) * .55 + exp(-d * 1.8) * .12) * (.35 + .65 * clr); c += sc * vec3(1., .93, .78) * smoothstep(.105, .09, d) * 5. * clr;
       vec2 q = vec2(p.x * 1.6 + t * .012, up * 5.); float k = g_fbm(q + g_n(q * 1.7) * .5), a = smoothstep(.62 - at.z * .36, .82 - at.z * .3, k) * smoothstep(.05, .4, up), lit = smoothstep(.75, .45, g_fbm(q + vec2(.12, .16)));
-      c = mix(c, mix(bot * .72 + top * .2, vec3(1.02) + sc * exp(-d * 2.5) * .7, .35 + .65 * lit), a * .85); gl_FragColor = vec4(c, 1.); }` });
+      c = mix(c, mix(bot * .72 + top * .2, vec3(1.02) + sc * exp(-d * 2.5) * .7, .35 + .65 * lit), a * .85); gl_FragColor = vec4(c, 1.);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}` });
 const waterM = new THREE.ShaderMaterial({ uniforms: { ...U, a: v1(new THREE.Color()), b: v1(new THREE.Color()), fogC: v1(new THREE.Color()) },
   vertexShader: 'uniform vec2 bend; varying vec3 w; varying float f; void main(){ vec4 mvPosition = modelViewMatrix * vec4(position, 1.); w = (modelMatrix * vec4(position, 1.)).xyz; f = -mvPosition.z;' + BEND_GLSL + '}',
-  fragmentShader: `uniform vec3 a, b, fogC, uSky, uSun, uSunDir; uniform sampler2D tNorm, tRefl; uniform vec2 uRes; uniform float uT, uDist, uHi, uRefl, uCaus; varying vec3 w; varying float f; ${NOISE}
+  fragmentShader: `uniform vec3 a, b, fogC, uSky, uSun, uSunDir; uniform sampler2D tNorm, tRefl; uniform vec2 uRes; uniform float uT, uDist, uWc, uRefl, uCaus; uniform vec2 uFog; varying vec3 w; varying float f; ${NOISE}
     void main(){ vec2 p = vec2(w.x, w.z - uDist); vec3 V = normalize(cameraPosition - w); float near = smoothstep(130., 12., f);
       vec2 n = (texture2D(tNorm, p * .05 + uT * vec2(.011, .017)).ba * 2. - 1.) + (texture2D(tNorm, p * .13 - uT * vec2(.02, .009)).ba * 2. - 1.) * .7; n *= mix(.35, 1., near);
       vec3 N = normalize(vec3(n.x * .3, 1., n.y * .3)); float fr = .04 + .96 * pow(1. - max(0., dot(N, V)), 4.);
       vec2 q = gl_FragCoord.xy / uRes; vec3 mir = uRefl > .5 ? texture2D(tRefl, clamp(vec2(1. - q.x, q.y) + vec2(n.x, abs(n.y)) * .035, .002, .998)).rgb : mix(fogC, uSky, .4);
       vec3 body = mix(a * .55, b * .8, .32 + .3 * g_fbm(p * .16 + n * .4)); // see-through colour, with caustics dancing on the bed below
-      if (uHi > .5) { vec2 bed = p - V.xz / max(.2, V.y) * .8; body += uSun * b * g_caus(bed * .75 + n * .35, uT * .8) * .85 * uCaus * near; }
+      if (uWc > .5) { vec2 bed = p - V.xz / max(.2, V.y) * .8; body += uSun * b * g_caus(bed * .75 + n * .35, uT * .8) * .85 * uCaus * near; }
       vec3 c = mix(body, mir, clamp(fr, 0., .92)); vec3 H = normalize(V + uSunDir); c += uSun * pow(max(0., dot(N, H)), 260.) * 9. * near;
-      c = mix(c, fogC, smoothstep(50., 165., f)); gl_FragColor = vec4(c, 1.); }` });
+      c = mix(c, fogC, smoothstep(uFog.x, uFog.y, f)); gl_FragColor = vec4(c, 1.);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}` });
 
 /* ---------- quality ---------- */
-const QUAL = [
-  { name: 'Fast', dpr: 1.25, ms: 2, hi: 0, map: 1024, taps: 6, ao: 0, refl: 0, fog: 0, bloom: 0, casters: 0 },
-  { name: 'High', dpr: 1.5, ms: 4, hi: 1, map: 1536, taps: 9, ao: 9, refl: .35, fog: 12, fs: .34, bloom: 4, casters: 1 },
-  { name: 'Ultra', dpr: 2, ms: 4, hi: 1, map: 2048, taps: 16, ao: 14, refl: .6, fog: 24, fs: .5, bloom: 5, casters: 1 },
+const QUAL = [ // lod: how near before full detail; view: how far roadside things are drawn
+  { name: 'Fast', dpr: 1.25, direct: 1, lite: 2, ms: 0, hi: 0, map: 768, taps: 4, ao: 0, refl: 0, fog: 0, bloom: 0, casters: 0, lod: [11, 34], view: 120, mist: [38, 128] },
+  { name: 'High', dpr: 1.5, lite: 1, ms: 2, hi: 0, wc: 1, map: 1024, taps: 4, ao: 6, refl: .28, skip: 1, fog: 7, fs: .25, bloom: 4, casters: 26, lod: [18, 50], view: 150, mist: [50, 160] },
+  { name: 'Ultra', dpr: 2, lite: 0, ms: 4, hi: 1, wc: 1, map: 2048, taps: 16, ao: 14, refl: .6, fog: 24, fs: .5, bloom: 5, casters: 40, lod: [40, 90], view: 190, mist: [55, 165] },
 ];
+// Fast draws straight to the screen, so the film-style grade happens as each thing is drawn
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(/vec3 CustomToneMapping\( vec3 color \) \{ return color; \}/, `vec3 CustomToneMapping(vec3 c) {
+  c = max(vec3(0.), mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, 1.22)); const mat3 I = mat3(.59719, .076, .0284, .35458, .90834, .13383, .04823, .01566, .83777), O = mat3(1.60475, -.10208, -.00327, -.53108, 1.10813, -.07276, -.07367, -.00605, 1.07602);
+  c = I * (c * toneMappingExposure / .6); c = (c * (c + .0245786) - .000090537) / (c * (.983729 * c + .432951) + .238081); return clamp(O * c, 0., 1.); }`);
+
+/* ---------- lighter copies of a model for the distance: same points, fewer triangles ---------- */
+function thin(g, step, fine, size) {
+  const parts = g.userData.parts; let I = [];
+  if (parts) { const keep = step === 1 ? .62 : .34; let h = 7; for (const p of parts) { h = (h * 16807) % 2147483647; if (p.length === 4) { if (h / 2147483647 < keep) I.push(p[0], p[1], p[2], p[0], p[2], p[3]); } else { const n = p.length / 3 - 1, st = step === 1 ? Math.max(1, n >> 2) * 1 : Math.max(1, n >> 1); let a = 0; while (a < n) { const c = Math.min(n, a + st); for (const q of [0, 1]) I.push(p[a * 3 + q], p[a * 3 + q + 1], p[c * 3 + q + 1], p[a * 3 + q], p[c * 3 + q + 1], p[c * 3 + q]); a = c; } } } }
+  else { // join points that share a small cell and face the same way
+    const cell = size || (fine ? [.034, .11] : [.055, .15])[step - 1], P = g.attributes.position.array, N = g.attributes.normal.array, uv = fine && step === 1 && g.attributes.uv, us = uv && uv.normalized ? 1 / 65535 : 1, uw = v => Math.min(15, Math.max(0, v * us * 16 | 0)), n = P.length / 3, rep = new Uint32Array(n), M = new Map(), q = v => Math.round(v / cell) + 4096; // up to 8192 cells a side
+    for (let i = 0; i < n; i++) { const a = i * 3, x = N[a], y = N[a + 1], z = N[a + 2], X = Math.abs(x), Y = Math.abs(y), Z = Math.abs(z), f = fine ? 0 : Y >= X && Y >= Z ? (y > 0 ? 0 : 1) : X > Z ? (x > 0 ? 2 : 3) : z > 0 ? 4 : 5, k = ((q(P[a]) * 8192 + q(P[a + 1])) * 8192 + q(P[a + 2])) * 6 + f + (uv ? (uw(uv.array[i * 2]) * 16 + uw(uv.array[i * 2 + 1])) * 3298534883328 : 0), r = M.get(k); // characters also keep the seams of their painted clothes 
+ if (r === undefined) { M.set(k, i); rep[i] = i; } else rep[i] = r; }
+    const ix = g.index?.array, T = ix ? ix.length : n; for (let i = 0; i < T; i += 3) { const a = rep[ix ? ix[i] : i], c = rep[ix ? ix[i + 1] : i + 1], d = rep[ix ? ix[i + 2] : i + 2]; if (a !== c && c !== d && a !== d) I.push(a, c, d); }
+  }
+  const o = new THREE.BufferGeometry(); for (const k in g.attributes) o.setAttribute(k, g.attributes[k]); o.setIndex(g.attributes.position.count > 65535 ? new THREE.BufferAttribute(new Uint32Array(I), 1) : new THREE.BufferAttribute(new Uint16Array(I), 1)); o.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 99); return o;
+}
+const sizeOf = g => (g.index ? g.index.count : g.attributes.position.count) / 3;
+function slim(root) { root.traverse(m => { const g = m.isMesh && m.geometry; if (!g || m.isInstancedMesh || g.userData.lods || sizeOf(g) < 260) return; const fine = !!m.material.defines?.CHAR, a = thin(g, 1, fine), c = thin(g, 2, fine); g.userData.lods = [g, sizeOf(a) < sizeOf(g) * .85 ? a : g, c]; delete g.userData.parts; }); }
 
 /* ---------- screen effects ---------- */
 function makePost(R, scene, cam, sun, hide, far) {
-  let q = QUAL[1], W = 1, H = 1, main, refl, ao, ao2, fog, fog2, chain = [];
+  let q = QUAL[1], W = 1, H = 1, odd = 0, main, refl, ao, ao2, fog, fog2, chain = [];
   const HF = THREE.HalfFloatType, rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, w | 0), Math.max(1, h | 0), { type: HF, depthBuffer: false, ...o });
   const tri = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3))); tri.frustumCulled = false; const S2 = new THREE.Scene(), C2 = new THREE.Camera(); S2.add(tri);
   const P = { tD: v1(null), pj: v1(new THREE.Vector4()), px: v1(new THREE.Vector2()), bend: U.bend };
@@ -255,17 +319,19 @@ function makePost(R, scene, cam, sun, hide, far) {
 
   const cam2 = new THREE.PerspectiveCamera(); cam2.matrixAutoUpdate = cam2.matrixWorldAutoUpdate = false; const M = new THREE.Matrix4(), FX = new THREE.Matrix4().makeScale(-1, 1, 1);
   function build() {
-    [main, refl, ao, ao2, fog, fog2, ...chain].forEach(x => { x?.depthTexture?.dispose(); x?.dispose(); }); refl = ao = ao2 = fog = fog2 = null; chain = [];
+    [main, refl, ao, ao2, fog, fog2, ...chain].forEach(x => { x?.depthTexture?.dispose(); x?.dispose(); }); refl = ao = ao2 = fog = fog2 = null; chain = []; if (q.direct) return;
     const d = new THREE.DepthTexture(W, H, THREE.UnsignedIntType); main = rt(W, H, { depthBuffer: true, samples: q.ms, depthTexture: d });
     if (q.refl) refl = rt(W * q.refl, H * q.refl, { depthBuffer: true }); if (q.ao) { ao = rt(W / 2, H / 2); ao2 = rt(W / 2, H / 2); } if (q.fog) { fog = rt(W * q.fs, H * q.fs); fog2 = rt(W * q.fs, H * q.fs); } for (let i = 0; i < q.bloom; i++) chain.push(rt(W >> i + 1, H >> i + 1));
   }
   return {
-    set(quality) { q = quality; U.uHi.value = q.hi; U.uTaps.value = q.taps; if (sun.shadow.mapSize.x !== q.map) { sun.shadow.mapSize.set(q.map, q.map); sun.shadow.map?.dispose(); sun.shadow.map = null; } },
+    set(quality) { q = quality; U.uHi.value = q.hi; U.uWc.value = q.wc || 0; U.uFog.value.set(...q.mist); scene.fog.near = q.mist[0]; scene.fog.far = q.mist[1]; setLite(q.lite); R.toneMapping = q.direct ? THREE.CustomToneMapping : THREE.NoToneMapping; R.toneMappingExposure = .92; U.uTaps.value = q.taps; if (sun.shadow.mapSize.x !== q.map) { sun.shadow.mapSize.set(q.map, q.map); sun.shadow.map?.dispose(); sun.shadow.map = null; } },
     size(w, h) { W = w; H = h; build(); }, fog: fogM.uniforms, out: outM.uniforms, get q() { return q; }, fx: { ao: 1, fog: 1, bloom: 1, refl: 1 },
     render(mirrorY) {
       const fx = this.fx; R.shadowMap.autoUpdate = false; R.shadowMap.needsUpdate = true; cam.updateMatrixWorld();
-      U.uRefl.value = 0;
-      if (refl && fx.refl && mirrorY !== null) { // planar reflection: draw the world again, mirrored in the water
+      if (q.direct) { U.uRefl.value = 0; U.uRes.value.set(W, H); R.setRenderTarget(null); R.clear(); R.render(scene, cam); return; }
+      const mirror = refl && fx.refl && mirrorY !== null; U.uRefl.value = mirror ? 1 : 0;
+      if (mirror && !(q.skip && ++odd % 2)) { // High refreshes the mirror every other frame
+       U.uRefl.value = 0; // planar reflection: draw the world again, mirrored in the water
         cam2.projectionMatrix.copy(cam.projectionMatrix); cam2.projectionMatrixInverse.copy(cam.projectionMatrixInverse); M.set(1, 0, 0, 0, 0, -1, 0, 2 * mirrorY, 0, 0, 1, 0, 0, 0, 0, 1);
         cam2.matrixWorldInverse.copy(FX).multiply(cam.matrixWorldInverse).multiply(M); cam2.matrixWorld.copy(cam2.matrixWorldInverse).invert(); const out = [...hide, ...far()], keep = out.map(o => o.visible); out.forEach(o => { o.visible = false; });
         U.tRefl.value = texPix; U.uClip.value = mirrorY + .03; U.bend.value.x *= -1; skyM.uniforms.mir.value = 1; U.uHi.value = 0; R.setRenderTarget(refl); R.clear(); R.render(scene, cam2);

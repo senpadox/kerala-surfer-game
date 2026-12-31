@@ -110,25 +110,25 @@ function frond(len, wid, droop, up, zig = true) {
 const CELL = Object.fromEntries(Object.entries({ frond: [0, 0, 320, 1024], dead: [320, 0, 256, 1024], banana: [576, 0, 256, 1024], ash: [832, 0, 512, 512], gulmohar: [1344, 0, 512, 512], mango: [832, 512, 512, 512], bloom: [1862, 6, 180, 180], fan: [1860, 211, 184, 184], grass: [1346, 514, 380, 252], dry: [1346, 770, 380, 252], hedge: [1732, 516, 312, 504] }).map(([k, [x, y, w, h]]) => [k, [x / 2048, y / 1024, w / 2048, h / 1024]]));
 const seeded = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 class Leaves {
-  constructor(seed = 1) { this.p = []; this.n = []; this.u = []; this.c = []; this.s = []; this.i = []; this.r = seeded(seed); }
+  constructor(seed = 1) { this.p = []; this.n = []; this.u = []; this.c = []; this.s = []; this.i = []; this.parts = []; this.r = seeded(seed); }
   vert(p, n, u, v, c, sway) { this.p.push(p.x, p.y, p.z); this.n.push(n.x, n.y, n.z); this.u.push(u, v); this.c.push(...c); this.s.push(sway); return this.p.length / 3 - 1; }
   // a leaf that arches from base to tip, folded along its midrib like a real frond
   arch(o, az, e0, droop, len, wid, cell, { fold = .45, seg = 8, tint = [1, 1, 1], sway = 1, twist = 0 } = {}) {
-    const [cx, cy, cw, ch] = CELL[cell], p = o.clone(), side = new THREE.Vector3(-Math.sin(az), 0, Math.cos(az)), d = new THREE.Vector3(), up = new THREE.Vector3(), a = new THREE.Vector3(), n = new THREE.Vector3(); let prev = null;
+    const [cx, cy, cw, ch] = CELL[cell], p = o.clone(), side = new THREE.Vector3(-Math.sin(az), 0, Math.cos(az)), d = new THREE.Vector3(), up = new THREE.Vector3(), a = new THREE.Vector3(), n = new THREE.Vector3(); let prev = null; const rows = []; this.parts.push(rows);
     for (let k = 0; k <= seg; k++) {
       const t = k / seg, e = e0 - droop * t * (0.55 + .45 * t); d.set(Math.cos(az) * Math.cos(e), Math.sin(e), Math.sin(az) * Math.cos(e)); up.crossVectors(side, d).normalize(); if (up.y < 0 && Math.abs(e) < 1.4) up.negate(); const f = fold + .35 * t, sd = side.clone().applyAxisAngle(d, twist * t), row = [];
       for (const s of [-1, 0, 1]) { a.copy(p); if (s) a.addScaledVector(sd, s * wid * Math.cos(f)).addScaledVector(up, -wid * Math.sin(f)); n.copy(up).addScaledVector(sd, s * .45).normalize(); const sh = .72 + .28 * Math.min(1, t * 2.2); row.push(this.vert(a, n, cx + cw * (.5 + s * .495), cy + ch * (1 - t * .995), tint.map(x => x * sh), sway * t * t)); }
-      if (prev) for (const q of [0, 1]) this.i.push(prev[q], prev[q + 1], row[q + 1], prev[q], row[q + 1], row[q]); prev = row; p.addScaledVector(d, len / seg);
+      if (prev) for (const q of [0, 1]) this.i.push(prev[q], prev[q + 1], row[q + 1], prev[q], row[q + 1], row[q]); prev = row; rows.push(...row); p.addScaledVector(d, len / seg);
     }
   }
   // a flat spray of leaves; its shading comes from the whole crown so the tree reads as one soft shape
   card(c, w, h, yaw, pitch, cell, tint, centre, sway = .6, roll = 0, base = false) {
     const [cx, cy, cw, ch] = CELL[cell], q = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ')), a = new THREE.Vector3(), n = new THREE.Vector3(), v = [];
     for (const [x, y] of [[-.5, base ? 0 : -.5], [.5, base ? 0 : -.5], [.5, base ? 1 : .5], [-.5, base ? 1 : .5]]) { a.set(x * w, y * h, 0).applyQuaternion(q).add(c); if (centre) n.copy(a).sub(centre).normalize(); else n.set(0, 1, 0); const top = y > .2; v.push(this.vert(a, n, cx + cw * (x + .5), cy + ch * (top ? 0 : 1), tint, top ? sway : base ? 0 : sway * .5)); }
-    this.i.push(v[0], v[1], v[2], v[0], v[2], v[3]);
+    this.i.push(v[0], v[1], v[2], v[0], v[2], v[3]); this.parts.push(v);
   }
   mesh() {
-    const g = new THREE.BufferGeometry(), f = (a, n) => new THREE.Float32BufferAttribute(a, n); g.setAttribute('position', f(this.p, 3)); g.setAttribute('normal', f(this.n, 3)); g.setAttribute('uv', f(this.u, 2)); g.setAttribute('color', f(this.c, 3)); g.setAttribute('aSway', f(this.s, 1)); g.setIndex(this.i);
+    const g = new THREE.BufferGeometry(), f = (a, n) => new THREE.Float32BufferAttribute(a, n); g.setAttribute('position', f(this.p, 3)); g.setAttribute('normal', f(this.n, 3)); g.setAttribute('uv', f(this.u, 2)); g.setAttribute('color', f(this.c, 3)); g.setAttribute('aSway', f(this.s, 1)); g.setIndex(this.i); g.userData.parts = this.parts;
     const m = new THREE.Mesh(g, LEAF); m.frustumCulled = false; m.receiveShadow = true; m.leafy = true; return m;
   }
 }
@@ -259,7 +259,7 @@ const PROPS = {
 
 /* ---------- things on the road. Front faces the player (+z), centred on its length ---------- */
 const VEH = surface('VEHICLE'); Object.assign(VEH, { vertexColors: false, roughness: 1, metalness: 1, bumpScale: 1.2, envMapIntensity: .8 });
-{ const pic = (src, srgb, use) => { const im = new Image(); im.onload = () => { const t = new THREE.Texture(im); t.flipY = false; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; use(t); VEH.needsUpdate = true; }; im.src = src; }; pic(VEHICLES.map, true, t => { VEH.map = t; }); pic(VEHICLES.orm, false, t => { VEH.roughnessMap = VEH.metalnessMap = VEH.bumpMap = t; }); }
+{ const pic = (src, srgb, use) => { const im = new Image(); im.onload = () => { const t = new THREE.Texture(im); t.flipY = false; t.anisotropy = ANI; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; use(t); VEH.needsUpdate = true; }; im.src = src; }; pic(VEHICLES.map, true, t => { VEH.map = t; }); pic(VEHICLES.orm, false, t => { VEH.roughnessMap = VEH.metalnessMap = VEH.bumpMap = t; }); }
 const GLASS = bendMat(new THREE.MeshStandardMaterial({ color: 0x9fc4c8, transparent: true, opacity: .2, roughness: .04, metalness: 0, envMapIntensity: 2.2, depthWrite: false, side: THREE.DoubleSide }));
 // livery slides the picture along to another paint job: 0, 1 or 2
 function machine(name, livery = 0, mat = VEH) {

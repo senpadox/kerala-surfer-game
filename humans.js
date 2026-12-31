@@ -4,7 +4,7 @@ const PEOPLE = (() => {
   const arr = (T, s) => { const b = bytes(s); return new T(b.buffer, 0, b.byteLength / T.BYTES_PER_ELEMENT); };
   const N = BONES.length, FR = N * 4 + 1, clips = {}, id = Object.fromEntries(BONES.map((n, i) => [n, i]));
   for (const k in CLIPS) clips[k] = { n: CLIPS[k].n, a: arr(Int16Array, CLIPS[k].d) };
-  const tex = (src, srgb) => new Promise(ok => { const im = new Image(); im.onload = () => { const t = new THREE.Texture(im); t.flipY = false; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; ok(t); }; im.onerror = () => ok(null); im.src = src; });
+  const tex = (src, srgb) => new Promise(ok => { const im = new Image(); im.onload = () => { const t = new THREE.Texture(im); t.flipY = false; t.anisotropy = ANI; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; ok(t); }; im.onerror = () => ok(null); im.src = src; });
   const V = (x, y, z) => new THREE.Vector3(x, y, z).normalize(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.Euler();
 
   function build(o) {

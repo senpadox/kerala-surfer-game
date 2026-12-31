@@ -8,7 +8,7 @@ Vasu chettan chases hard at the start, then drops out of sight. Clip something a
 
 ## [▶ Play in your browser](https://sabuchristiano-web.github.io/kerala-surfer-game/)
 
-Works on phones and computers. The first load is about 12 MB. If it feels slow, tap **Graphics** and choose **Fast**.
+Works on phones and computers. The first load is about 12 MB. The game measures your device once and picks the right graphics for it, then turns them down by itself if a run is not smooth. Tap the gear to choose **Fast**, **High** or **Ultra** yourself.
 
 ## Run it on your own computer
 
@@ -33,13 +33,13 @@ then go to http://localhost:8000. It needs the internet for the Three.js library
 
 | File | What it holds |
 |---|---|
-| `index.html` | Page, menus and styles |
+| `index.html`, `ui.css` | Page, menus and icons; how the buttons and panels look |
 | `game.js` | Rules, controls, the chase, camera and menus |
 | `places.js` | The twelve places: position on the map, sky, weather, sounds, what lines the road, and the ground |
 | `buildings.js` | Houses, shops and landmarks |
 | `weather.js` | Rain, birds and temple fireworks |
 | `models.js` | Trees, vehicles, street furniture and characters' names and prices |
-| `gfx.js` | Materials, water, shadows, mist and glow |
+| `gfx.js` | Materials, water, shadows, mist and glow, the three graphics settings, and lighter copies of models for the distance |
 | `humans.js`, `moves.js`, `people/` | Characters and their parkour moves |
 | `figures.js`, `vehicles.js`, `photos.js`, `facades.js` | Roadside people and animals, buses and autos, photo textures, and painted doors, windows, signs and shop interiors |
 | `audio.js` | Music and sounds, all synthesised |
@@ -64,7 +64,7 @@ python3 facades.py          # facades.js
 
 ## Tests
 
-These need Node and Playwright. `node tests/bot.js` plays by itself and checks that the chaser follows your path. `node tests/chase.js` checks when he appears and drops back, and `node tests/tour.js 1:84,6:146` takes pictures of a place (number from 0, metres in).
+These need Node and Playwright. `node tests/bot.js` plays by itself and checks that the chaser follows your path. `node tests/chase.js` checks when he appears and drops back, and `node tests/tour.js 1:84,6:146` takes pictures of a place (number from 0, metres in). `node tests/perf.js 1 0,4,7` measures the cost of a frame (setting, places) and `node tests/screens.js menu` or `play` takes pictures of every screen.
 
 ## Credits
 

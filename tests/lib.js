@@ -4,5 +4,5 @@ module.exports=async(w,h,fn)=>{const b=await chromium.launch({args:['--use-gl=sw
 const p=await b.newPage({viewport:{width:w,height:h}});const seen=new Set();const log=(t)=>{t=t.slice(0,900);if(!seen.has(t)&&!/deprecated|GPU stall/.test(t)){seen.add(t);console.log(t)}};
 p.on('console',m=>m.type()!='log'&&log(m.type()+' '+m.text()));p.on('pageerror',e=>log('ERR '+e.stack));
 if(process.env.THREE_JS)await p.route('**/three.min.js',r=>r.fulfill({path:process.env.THREE_JS,contentType:'text/javascript'}));
-await p.addInitScript(()=>{if(!localStorage['ottam-v1'])localStorage['ottam-v1']='{"gfx":0}'});await p.goto('file://'+path.join(__dirname,'..','index.html'));await p.waitForFunction(()=>document.body.dataset.mode=='menu',null,{timeout:40000});
+await p.addInitScript(()=>{if(!localStorage['ottam-v1'])localStorage['ottam-v1']='{"gfx":0}'});await p.goto('file://'+path.join(__dirname,'..','index.html'));await p.waitForFunction(()=>document.body.dataset.mode=='menu'&&!document.getElementById('load'),null,{timeout:40000});
 try{await fn(p,S)}catch(e){console.log('FAIL',e.message)}await b.close()};

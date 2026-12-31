@@ -6,8 +6,11 @@
 | Parkour motion | [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu), BVH conversion by B. Hahne | Free for any use |
 | Surface, grass, leaf and flower photos | [Poly Haven](https://polyhaven.com) and [ambientCG](https://ambientcg.com), some through aframe-enviropacks | CC0 |
 | Leaf sprays, one bark and the lawn photo | [EZ-Tree](https://github.com/dgreenheck/ez-tree) | MIT, below |
+| Font on buttons and scores (loaded from Google Fonts) | [Jersey 15](https://fonts.google.com/specimen/Jersey+15) | SIL Open Font License |
 | 3D library (loaded from jsDelivr) | [Three.js](https://threejs.org) | MIT |
 | Font (loaded from Google Fonts, and painted on the buses) | [Baloo Chettan 2](https://fonts.google.com/specimen/Baloo+Chettan+2) | SIL Open Font License |
+
+The buttons and icons were drawn for this game in `ui.css` and `index.html`. Their chunky, faceted style was inspired by the Free Buttons and Facet Icons packs from dev-supply.com; none of the files from those packs are included here.
 
 The motion data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 
