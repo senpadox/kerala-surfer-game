@@ -8,7 +8,7 @@ Vasu chettan chases hard at the start, then drops out of sight. Clip something a
 
 ## [▶ Play in your browser](https://senpadox.github.io/kerala-surfer-game/)
 
-Works on phones and computers. The first load is about 12 MB. The game measures your device once and picks the right graphics for it, then turns them down by itself if a run is not smooth. Tap the gear to choose **Fast**, **High** or **Ultra** yourself. Whichever you choose, the sharpness is matched to your screen and device; if a run still stutters it softens a little more, then drops contact shading and reflections.
+Works on phones and computers. The first load is about 13 MB. The game measures your device while loading and picks the right graphics for it. If a run is not smooth it steps down a ladder of small savings, sharpness first, and remembers the step that worked. Tap the gear to choose **Fast**, **High** or **Ultra** yourself, which also measures again. The pause screen shows frames a second, the setting and the graphics chip.
 
 ## Run it on your own computer
 
@@ -43,6 +43,7 @@ then go to http://localhost:8000. It needs the internet for the Three.js library
 | `humans.js`, `moves.js`, `people/` | Characters and their parkour moves |
 | `figures.js`, `vehicles.js`, `photos.js`, `facades.js` | Roadside people and animals, buses and autos, photo textures, and painted doors, windows, signs and shop interiors |
 | `audio.js` | Music and sounds, all synthesised |
+| `art/` | Pictures for the loading screen, drawn with the game's own characters by `node tools/poster.js` |
 
 `moves.js`, `figures.js`, `vehicles.js`, `photos.js`, `facades.js` and `people/` are generated. Don't edit them by hand: change the scripts in `tools/` and rebuild.
 
@@ -64,7 +65,7 @@ python3 facades.py          # facades.js
 
 ## Tests
 
-These need Node and Playwright. `node tests/bot.js` plays by itself and checks that the chaser follows your path. `node tests/chase.js` checks when he appears and drops back, and `node tests/tour.js 1:84,6:146` takes pictures of a place (number from 0, metres in). `node tests/perf.js 1 0,4,7` measures the cost of a frame (setting, places) and `node tests/screens.js menu` or `play` takes pictures of every screen.
+These need Node and Playwright. `node tests/bot.js` plays by itself and checks that the chaser follows your path. `node tests/chase.js` checks when he appears and drops back, and `node tests/tour.js 1:84,6:146` takes pictures of a place (number from 0, metres in). `node tests/perf.js 1 0,4,7` measures the cost of a frame (setting, places), `node tests/live-run.js 2 4 30` plays in real time on a slowed-down processor and lists every stutter, and `node tests/screens.js menu` or `play` takes pictures of every screen.
 
 ## Credits
 

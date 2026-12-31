@@ -1,0 +1,24 @@
+// Draws the loading screen's pictures with the game's own characters and places: node tools/poster.js
+// art/hero.webp and art/vasu.webp are strips of 12 running poses; temple, pooram and beach are the streets behind them.
+process.chdir(__dirname + '/../tests'); const fs = require('fs'), only = process.argv[2];
+require('../tests/lib')(900, 1200, async p => {
+  await require('../tests/pre2')(p, 2); const save = (n, d) => { const b = Buffer.from(d.split(',')[1], 'base64'); fs.writeFileSync(__dirname + '/../art/' + n, b); console.log(n, (b.length / 1024 | 0) + ' KB'); };
+  const strip = o => p.evaluate(o => {
+    const N = 12, c = document.createElement('canvas'), R = new THREE.WebGLRenderer({ canvas: c, alpha: true, antialias: true, preserveDrawingBuffer: true, premultipliedAlpha: true }); R.setPixelRatio(1); R.setSize(o.w * 2, o.h * 2, false); R.toneMapping = THREE.CustomToneMapping; R.toneMappingExposure = o.ex || 1.05; R.shadowMap.enabled = true;
+    const S = new THREE.Scene(), cam = new THREE.PerspectiveCamera(o.fov, o.w / o.h, .1, 50), a = new THREE.DirectionalLight(0xffe8c8, 3.5), b = new THREE.DirectionalLight(0xffc48a, 1.6), k = new THREE.HemisphereLight(0xcfe6ff, 0xc98a5a, 1.0); a.position.set(-3, 5, 5); b.position.set(4, 2, -3); a.castShadow = true; a.shadow.mapSize.set(2048, 2048); a.shadow.bias = -.0012; a.shadow.normalBias = .02; Object.assign(a.shadow.camera, { left: -2, right: 2, top: 2.4, bottom: -2, near: .1, far: 14 }); S.add(a, b, k);
+    U.bend.value.set(0, 0); U.uDist.value = 0; U.uCaus.value = 0; U.uSky.value.set(0x6a5a50); U.uFade.value.set(900, 999); cam.position.set(...o.cam); cam.lookAt(...o.look); const h = o.vasu ? ottam.vasu : ottam.hero; h.visible = true; h.position.set(0, 0, 0); h.rotation.set(o.tilt || 0, o.turn, 0); S.add(h);
+    const out = document.createElement('canvas'); out.width = o.w * N; out.height = o.h; const x = out.getContext('2d'); x.imageSmoothingQuality = 'high';
+    for (let i = 0; i < N; i++) { h.show('run', i / N, { loop: true, fade: .0001, key: 'p' + i }); h.turn('head', .16, 0, 0); if (o.vasu) { const w = Math.sin(i / N * Math.PI * 4); h.aim('uarmR', new THREE.Vector3(-.75, .62 + w * .1, .2).normalize()); h.turn('farmR', -.2, 0, -.75 + w * .3); h.turn('handR', 0, 0, 0); } h.apply(.5, i / N * Math.PI * 2 / 13); h.updateMatrixWorld(true); R.render(S, cam);
+      // sticker edge: a dark line with a white one inside it
+      const s = document.createElement('canvas'); s.width = o.w; s.height = o.h; const y = s.getContext('2d'), ring = (r, col) => { const m = document.createElement('canvas'); m.width = o.w; m.height = o.h; const q = m.getContext('2d'); for (let a = 0; a < 20; a++) q.drawImage(c, Math.cos(a / 20 * 6.283) * r, Math.sin(a / 20 * 6.283) * r, o.w, o.h); q.globalCompositeOperation = 'source-in'; q.fillStyle = col; q.fillRect(0, 0, o.w, o.h); y.drawImage(m, 0, 0); };
+      ring(7.5, '#120a1e'); ring(4, '#ffffff'); y.imageSmoothingQuality = 'high'; y.drawImage(c, 0, 0, o.w, o.h); x.drawImage(s, i * o.w, 0); }
+    return out.toDataURL('image/webp', o.q || .86);
+  }, o);
+  if (!only || only === 'people') { save('hero.webp', await strip({ w: 320, h: 540, fov: 47, cam: [.42, .55, 2.55], look: [.02, .93, 0], turn: .22, ex: 1.2 }));
+    save('vasu.webp', await strip({ vasu: 1, w: 330, h: 470, fov: 42, cam: [-.25, .9, 3.2], look: [-.12, 1.1, 0], turn: -.2, ex: 1.25 })); }
+  if (!only || only === 'street') for (const [z, at, name] of process.argv[3] ? [process.argv[3].split(',').map((v, i) => i < 2 ? +v : v)] : [[1, 92, 'temple.webp'], [7, 92, 'pooram.webp'], [0, 140, 'beach.webp']]) {
+    await p.addStyleTag({ content: '.scr,#toast,#spot{display:none!important}' }); await p.setViewportSize({ width: 1000, height: 1000 });
+    await p.evaluate(([z, at]) => { const o = ottam; o.setQuality(2); o.climb(0); o.reset(z); let n = 0; while (o.s.dist - o.s.start < at && n++ < 1500) { o.s.pl.inv = 9; o.s.pl.near = 0; o.s.objs.forEach(k => { if (k.d - o.s.dist < 40) k.d = -999; }); sim(1, .03); } o.s.coinsL.length = 0; o.s.objs.forEach(k => { k.m.visible = false; k.d = -999; }); sim(1, .001); { let q = o.vasu; while (q.parent) q = q.parent; q.traverse(m => { if (m.isInstancedMesh) m.visible = false; }); } o.hero.scale.setScalar(.0001); o.vasu.scale.setScalar(.0001); o.cam.lookAt = (f => () => { o.cam.position.set(0, 2.1, 6); f.call(o.cam, 0, 4.4, -14); })(THREE.Object3D.prototype.lookAt); o.cam.fov = 74; o.cam.updateProjectionMatrix(); draw(); draw(); }, [z, at]);
+    const png = await p.screenshot(); save(name, await p.evaluate(async b => { const im = new Image(); im.src = 'data:image/png;base64,' + b; await im.decode(); const c = document.createElement('canvas'); c.width = c.height = 900; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, 900, 900); return c.toDataURL('image/webp', .74); }, png.toString('base64')));
+  }
+});
