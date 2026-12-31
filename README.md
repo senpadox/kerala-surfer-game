@@ -33,6 +33,10 @@ then go to http://localhost:8000. It needs the internet for the Three.js library
 
 Spend the coins you collect on runners, boards with their own tricks, longer power-ups, permanent skills and one-off extras. There is no real money in the game. Pickups glow by rarity: green for common, blue for rare, purple for epic and gold for legendary.
 
+## The leaderboard
+
+Players add a nickname to get in, then see everyone's best score and their own rank. It needs a free Firebase database, connected as described in [leaderboard/README.md](leaderboard/README.md). Until then the game says the online board is not switched on.
+
 ## What is where
 
 | File | What it holds |
@@ -43,6 +47,7 @@ Spend the coins you collect on runners, boards with their own tricks, longer pow
 | `buildings.js` | Houses, shops and landmarks |
 | `weather.js` | Rain, birds and temple fireworks |
 | `shop.js` | The tea shop: runners, boards, power-up levels, skills and extras, their prices and what they do, and the glow round pickups |
+| `board.js`, `leaderboard/` | The online leaderboard, its security rules and how to connect it |
 | `models.js` | Trees, vehicles, street furniture and characters' names and prices |
 | `gfx.js` | Materials, water, shadows, mist and glow, the three graphics settings, and lighter copies of models for the distance |
 | `humans.js`, `moves.js`, `people/` | Characters and their parkour moves |
@@ -70,7 +75,7 @@ python3 facades.py          # facades.js
 
 ## Tests
 
-These need Node and Playwright. `node tests/bot.js` plays by itself and checks that the chaser follows your path. `node tests/chase.js` checks when he appears and drops back, and `node tests/tour.js 1:84,6:146` takes pictures of a place (number from 0, metres in). `node tests/perf.js 1 0,4,7` measures the cost of a frame (setting, places), `node tests/live-run.js 2 4 30` plays in real time on a slowed-down processor and lists every stutter, and `node tests/screens.js menu` or `play` takes pictures of every screen. `node tests/shop.js` checks that everything on sale does what its card says.
+These need Node and Playwright. `node tests/bot.js` plays by itself and checks that the chaser follows your path. `node tests/chase.js` checks when he appears and drops back, and `node tests/tour.js 1:84,6:146` takes pictures of a place (number from 0, metres in). `node tests/perf.js 1 0,4,7` measures the cost of a frame (setting, places), `node tests/live-run.js 2 4 30` plays in real time on a slowed-down processor and lists every stutter, and `node tests/screens.js menu` or `play` takes pictures of every screen. `node tests/shop.js` checks that everything on sale does what its card says. `tests/board.js` tests the leaderboard and its rules against Google's Firebase emulator; the first lines say how to run it.
 
 ## Credits
 

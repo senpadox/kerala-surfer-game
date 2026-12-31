@@ -1,0 +1,19 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "scores": {
+      ".read": "auth != null && data.child(auth.uid).exists()",
+      ".indexOn": ["score"],
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid && (!newData.exists() || !data.exists() || newData.child('score').val() >= data.child('score').val())",
+        ".validate": "newData.hasChildren(['name', 'score', 'who', 'at'])",
+        "name": { ".validate": "newData.isString() && newData.val().length >= 3 && newData.val().length <= 16 && !newData.val().contains('<') && !newData.val().contains('>')" },
+        "score": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 50000000 && newData.val() % 1 === 0" },
+        "who": { ".validate": "newData.isString() && newData.val().length <= 12" },
+        "at": { ".validate": "newData.val() === now" },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}
