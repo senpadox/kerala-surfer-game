@@ -8,7 +8,7 @@ Vasu chettan chases hard at the start, then drops out of sight. Clip something a
 
 ## [▶ Play in your browser](https://sabuchristiano-web.github.io/kerala-surfer-game/)
 
-Works on phones and computers. The first load is about 12 MB. The game measures your device once and picks the right graphics for it, then turns them down by itself if a run is not smooth. Tap the gear to choose **Fast**, **High** or **Ultra** yourself.
+Works on phones and computers. The first load is about 12 MB. The game measures your device once and picks the right graphics for it, then turns them down by itself if a run is not smooth. Tap the gear to choose **Fast**, **High** or **Ultra** yourself. Whichever you choose, the sharpness is matched to your screen and device; if a run still stutters it softens a little more, then drops contact shading and reflections.
 
 ## Run it on your own computer
 
