@@ -313,35 +313,31 @@ const PROPS = {
 };
 
 /* ---------- things on the road. Front faces the player (+z), centred on its length ---------- */
-function wheel(b, x, z, r, w = .28) { b.cyl(r, r, w, 0x1d1b1e, x, r, z, 0, 0, Math.PI / 2, 14).cyl(r * .5, r * .5, w + .03, 0xc9ccd0, x, r, z, 0, 0, Math.PI / 2, 10); }
-function bus(low, band, dest) {
-  const g = make(b => {
-    const L = 10, z = L / 2; b.k = [.42, .1, 0, 0]; b.skin = [PH.paint, 2.4, 0]; // glossy paint, a little scuffed
-    b.box(2, .9, L, [new THREE.Color(low).multiplyScalar(.7).getHex(), low], 0, .85, 0).box(2.02, .28, L + .02, band, 0, 1.42, 0).box(1.96, .95, L - .04, 0x22313c, 0, 2, 0).box(2, .5, L, band, 0, 2.72, 0).box(1.9, .1, L - .3, 0xe9e3d4, 0, 2.96, 0);
-    for (let i = 0; i < 8; i++) for (const s of [-1, 1]) b.box(.06, 1, .13, low, s * .99, 2, z - 1.2 - i * 1.2);
-    b.box(1.72, .85, .06, 0x8fd0e0, 0, 1.98, z).box(.05, .9, .1, low, 0, 1.98, z).box(1.98, .22, .16, 0x3a3a40, 0, .42, z + .04).box(1.1, .36, .06, 0x2b2b30, 0, .84, z + .01);
-    for (const s of [-1, 1]) { b.cyl(.15, .15, .08, 0xfff2b8, s * .74, .86, z + .03, Math.PI / 2).box(.1, .16, .05, 0xff8a1f, s * .92, 1.15, z + .01).box(.08, .42, .2, 0x2b2b30, s * 1.08, 2.05, z + .05); wheel(b, s * .87, z - 1.7, .44); wheel(b, s * .87, -z + 2.2, .44); }
-    for (let i = 0; i < 9; i++) b.sph(.085, i % 2 ? 0xffb01f : 0xff7a1a, -.8 + i * .2, 1.52 - Math.sin(i / 8 * Math.PI) * .16, z + .06, 1, 1, .8, 6);
-    b.box(1.7, .05, .05, 0x8a8f96, 0, 3.02, z - 1).box(1.7, .05, .05, 0x8a8f96, 0, 3.02, 0).box(1.7, .05, .05, 0x8a8f96, 0, 3.02, -z + 1);
-  }, true);
-  return group(g, put3(sign(1.7, .4, [dest], '#fff7df', '#9c0f18'), 0, 2.71, 5.02));
+const VEH = surface('VEHICLE'); Object.assign(VEH, { vertexColors: false, roughness: 1, metalness: 1, bumpScale: 1.2, envMapIntensity: .8 });
+{ const pic = (src, srgb, use) => { const im = new Image(); im.onload = () => { const t = new THREE.Texture(im); t.flipY = false; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; use(t); VEH.needsUpdate = true; }; im.src = src; }; pic(VEHICLES.map, true, t => { VEH.map = t; }); pic(VEHICLES.orm, false, t => { VEH.roughnessMap = VEH.metalnessMap = VEH.bumpMap = t; }); }
+const GLASS = bendMat(new THREE.MeshStandardMaterial({ color: 0x9fc4c8, transparent: true, opacity: .2, roughness: .04, metalness: 0, envMapIntensity: 2.2, depthWrite: false, side: THREE.DoubleSide }));
+// livery slides the picture along to another paint job: 0, 1 or 2
+function machine(name, livery = 0, mat = VEH) {
+  const f = VEHICLES[name], uv = Float32Array.from(un64(Uint16Array, f.uv), x => x / 65535), part = un64(Uint8Array, f.part), g = new THREE.BufferGeometry(), at = (a, n) => new THREE.BufferAttribute(a, n);
+  for (let i = 0; i < part.length; i++) { const s = VEHICLES.shift[part[i]]; uv[i * 2] += s[0] * livery; uv[i * 2 + 1] += s[1] * livery; }
+  g.setAttribute('position', at(Float32Array.from(un64(Int16Array, f.pos), x => x / 6000), 3)); g.setAttribute('normal', at(Float32Array.from(un64(Int8Array, f.nrm), x => x / 127), 3)); g.setAttribute('uv', at(uv, 2)); g.setAttribute('aSkin', at(Float32Array.from(un64(Uint8Array, f.glow), x => x / 40), 1)); g.setIndex(at(un64(Uint16Array, f.idx), 1));
+  const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.castShadow = m.receiveShadow = mat === VEH; return m;
+}
+// the detailed machine up close, a light one in the distance; game.js calls nearby() as they approach
+function swap(near, far) { const g = group(...near, ...far); near.forEach(m => { m.userData.near = true; }); far.forEach(m => { m.userData.far = true; m.visible = false; }); return g; }
+const nearby = (g, yes) => { for (const m of g.children) { if (m.userData.near) m.visible = yes; else if (m.userData.far) m.visible = !yes; } };
+function bus(livery, dest) {
+  const who = ['seatBusMan', 'seatBusLady', 'seatBusLady2'], riders = [['seatBusDriver', -.55, 1.44, 3.56, 0, .92]];
+  for (let i = 0; i < 16; i++) if ((i * 7 + livery * 5) % 11 < 6) riders.push([who[(i * 5 + livery) % 3], (i % 2 ? 1 : -1) * (.62 + ((i * 3) % 3 - 1) * .05), 1.45, 2.97 - (i >> 1) * .96, ((i * 13) % 7 - 3) * .16, .88]);
+  const board = put3(sign(1.5, .25, [dest], '#fff7df', '#9c0f18'), 0, 2.45, 4.92), g = swap([machine('bus', livery), folk(...riders), machine('busGlass', 0, GLASS)], [machine('busFar', livery)]); g.add(board); return g;
 }
 const ROAD = {
-  bus1: () => bus(0xd01f26, 0xffcf2b, 'ആലപ്പുഴ'), bus2: () => bus(0x1769b0, 0xf4f1e6, 'എറണാകുളം'), bus3: () => bus(0x12805a, 0xffe04a, 'തൃശ്ശൂർ'),
+bus1: () => bus(0, 'ആലപ്പുഴ'), bus2: () => bus(1, 'എറണാകുളം'), bus3: () => bus(2, 'തൃശ്ശൂർ'),
   ramp: () => make(b => { // plank ramp up to a bus roof
     const a = Math.atan2(3, 6), L = Math.hypot(3, 6); for (let i = 0; i < 9; i++) b.box(1.9, .1, L / 9 - .05, i % 2 ? 0xffcf2b : 0xb97a3f, 0, (i + .5) / 9 * 3 - .05, 3 - (i + .5) / 9 * 6, a);
     for (const s of [-1, 1]) { b.box(.1, .16, L, 0x7a4a24, s * .92, 1.42, 0, a); for (let i = 1; i < 4; i++) b.cyl(.07, .07, i * .85, 0x8a6a3a, s * .85, i * .42, 3 - i * 1.75, 0, 0, 0, 6); }
   }, true),
-  auto: () => { // Kerala's black and yellow autorickshaw
-    const g = make(b => {
-      b.k = [.42, .1, 0, 0]; b.skin = [PH.paint, 1.6, 0]; b.box(1.35, .5, 1.9, [0x101012, 0x2a2a2e], 0, .6, -.2).box(1.3, .8, .5, [0x101012, 0x2a2a2e], 0, .85, -.95).sph(.62, [0x141416, 0x3a3a40], 0, .72, .75, .82, .75, .8, 12);
-      b.box(1.36, .1, 2.1, 0xffc414, 0, 1.68, -.1).box(1.3, .5, .12, 0xffc414, 0, 1.44, -1.1).box(1.1, .56, .05, 0x9ad6e4, 0, 1.36, .84, -.18).box(1.24, .08, .08, 0xffc414, 0, 1.08, .93);
-      for (const s of [-1, 1]) { b.box(.07, .7, .07, 0xffc414, s * .6, 1.36, .84, -.16).box(.07, .6, .07, 0xffc414, s * .62, 1.38, -.2).box(.05, .3, 2, 0xffc414, s * .68, .72, -.2); wheel(b, s * .55, -.8, .26, .16); }
-      wheel(b, 0, 1, .25, .14); b.cyl(.13, .13, .08, 0xfff2b8, 0, .82, 1.24, Math.PI / 2).box(.5, .16, .04, 0xffffff, 0, .52, 1.2);
-      b.sph(.16, 0x8a5233, .1, 1.3, .35).box(.42, .4, .24, 0xb88a4a, .1, .98, .3).sph(.165, 0x17100c, .1, 1.35, .32);
-      for (let i = 0; i < 6; i++) b.sph(.06, i % 2 ? 0xff7a1a : 0xffffff, -.4 + i * .16, 1.1, .97, 1, 1, 1, 5);
-    }, true); return g;
-  },
+  auto: () => swap([machine('auto'), folk(['seatDriver', 0, .86, .10, 0, .84], ['seatLady', -.24, .88, -.66, .1, .84]), machine('autoGlass', 0, GLASS)], [machine('autoFar')]),
   barricade: () => group(make(b => { for (const s of [-1, 1]) b.box(.09, 1.05, .09, 0x3a3a40, s * .9, .52, 0).box(.12, .1, .8, 0x3a3a40, s * .9, .05, 0); b.box(2, .12, .1, 0xffcf2b, 0, 1, 0); for (let i = 0; i < 6; i++) b.box(.34, .2, .08, i % 2 ? 0x17171a : 0xffcf2b, -.84 + i * .336, .3, 0); }, true), put3(sign(1.75, .42, ['പതുക്കെ പോകുക'], '#ffcf2b', '#17171a'), 0, .7, .06)),
   crates: () => make(b => { for (const x of [-.52, .52]) { b.box(.96, .55, .8, [0x8a5a2c, 0xc58a4a], x, .28, 0).box(1, .06, .84, 0x6b3d22, x, .2, 0).box(1, .06, .84, 0x6b3d22, x, .46, 0); for (let i = 0; i < 6; i++) b.sph(.19, x < 0 ? (i % 2 ? 0x7cb83a : 0x5f9e2c) : (i % 2 ? 0xffb01f : 0xf08a1a), x - .28 + (i % 3) * .28, .66, -.18 + (i / 3 | 0) * .34, 1, 1, 1, 8); } }, true),
   cow: () => make(b => { // resting, exactly where you want to run

@@ -7,7 +7,7 @@
 | Surface, grass, leaf and flower photos | [Poly Haven](https://polyhaven.com) and [ambientCG](https://ambientcg.com), some through aframe-enviropacks | CC0 |
 | Leaf sprays, one bark and the lawn photo | [EZ-Tree](https://github.com/dgreenheck/ez-tree) | MIT, below |
 | 3D library (loaded from jsDelivr) | [Three.js](https://threejs.org) | MIT |
-| Font (loaded from Google Fonts) | [Baloo Chettan 2](https://fonts.google.com/specimen/Baloo+Chettan+2) | SIL Open Font License |
+| Font (loaded from Google Fonts, and painted on the buses) | [Baloo Chettan 2](https://fonts.google.com/specimen/Baloo+Chettan+2) | SIL Open Font License |
 
 The motion data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 

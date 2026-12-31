@@ -79,13 +79,13 @@ function bendMat(m) {
 // vM: roughness, metalness, light passing through (skin, leaves), glow. Glow of -1 marks the road.
 function surface(kind) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: kind === 'GROUND' ? THREE.FrontSide : THREE.DoubleSide, envMapIntensity: kind === 'GROUND' ? .3 : .6 });
-  m.defines = { ...m.defines, [kind]: 1 }; if (kind === 'HUMAN') m.defines.CHAR = 1; m.customProgramCacheKey = () => 'surf' + kind;
+  m.defines = { ...m.defines, [kind]: 1 }; if (kind === 'HUMAN') m.defines.CHAR = 1; const mapped = kind === 'HUMAN' || kind === 'VEHICLE'; if (mapped) m.defines.HUMAN = 1; m.customProgramCacheKey = () => 'surf' + kind;
   m.onBeforeCompile = s => {
-    share(s, (kind === 'HUMAN' ? 'attribute float aSkin;' : 'attribute vec4 aMat; attribute vec3 aTex; varying vec3 vT;') + ' varying vec3 vO, vON; varying vec4 vM;');
-    s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vO = position; vON = normal; vM = ' + (kind === 'HUMAN' ? 'vec4(.6, 0., aSkin, 0.);' : 'aMat; vT = aTex;'));
+    share(s, (mapped ? 'attribute float aSkin;' : 'attribute vec4 aMat; attribute vec3 aTex; varying vec3 vT;') + ' varying vec3 vO, vON; varying vec4 vM;');
+    s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vO = position; vON = normal; vM = ' + (kind === 'VEHICLE' ? 'vec4(.6, 0., 0., aSkin);' : mapped ? 'vec4(.6, 0., aSkin, 0.);' : 'aMat; vT = aTex;'));
     const put = (a, b) => { if (!s.fragmentShader.includes(a)) console.warn('shader hook missing', a); s.fragmentShader = s.fragmentShader.replace(a, a + '\n' + b); };
     s.fragmentShader = `varying vec3 vW, vO, vON; varying vec4 vM; uniform sampler2D tNorm, tRefl; uniform vec2 uRes; uniform float uT, uDist, uHi, uRefl, uClip, uWet, uCaus, uGlow; uniform vec3 uSky;
-      ${kind === 'HUMAN' ? '' : 'varying vec3 vT; uniform mediump sampler2DArray tPh, tPn; uniform vec4 uAvg[16]; uniform float uPh; uniform mat3 normalMatrix;'}
+      ${mapped ? '' : 'varying vec3 vT; uniform mediump sampler2DArray tPh, tPn; uniform vec4 uAvg[16]; uniform float uPh; uniform mat3 normalMatrix;'}
       ${NOISE}\n` + s.fragmentShader.replace('void main() {', 'void main() { if (vW.y < uClip) discard; float puddle = 0., road = step(vM.w, -.5); vec2 wp = vec2(vW.x, vW.z - uDist);');
     put('#include <color_fragment>', `
       vec3 aN = abs(vON); vec2 tp = aN.y > aN.x && aN.y > aN.z ? vO.xz : aN.x > aN.z ? vO.zy : vO.xy; float far = smoothstep(70., 25., vViewPosition.z), rough0 = vM.x;
@@ -124,7 +124,7 @@ function surface(kind) {
       }
       #endif`);
     put('#include <roughnessmap_fragment>', '#ifndef HUMAN\n roughnessFactor = phR < 0. ? vM.x : vM.x * mix(1., phR * 1.25, .8); if (uHi > .5) roughnessFactor = clamp(roughnessFactor + (g_n(tp * 5.) - .5) * .22 * step(.25, vM.x), .05, 1.);\n#ifdef GROUND\n roughnessFactor = mix(roughnessFactor, roughnessFactor * .62, uWet * road); roughnessFactor = mix(roughnessFactor, .06, puddle);\n#endif\n#endif');
-    put('#include <metalnessmap_fragment>', kind === 'HUMAN' ? '' : 'metalnessFactor = vM.y;');
+    put('#include <metalnessmap_fragment>', mapped ? '' : 'metalnessFactor = vM.y;');
     put('#include <normal_fragment_maps>', `
       #ifndef HUMAN
       if (uHi > .5) { // normal map, projected along whichever axis the surface faces
