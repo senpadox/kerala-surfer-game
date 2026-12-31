@@ -1,6 +1,6 @@
 // The online leaderboard. Scores live in a Firebase Realtime Database; leaderboard/README.md explains how to connect one.
 // Both values are meant to be public: what a player may do is decided by leaderboard/database.rules.json, not by hiding them.
-const BOARD = { url: '', key: '', sign: 'https://identitytoolkit.googleapis.com/v1', token: 'https://securetoken.googleapis.com/v1', extra: '' };
+const BOARD = { url: 'https://kerala-surfer-default-rtdb.asia-southeast1.firebasedatabase.app', key: 'AIzaSyBUkRUJuHW1fSAn98u0Ua02bSqAyZz5D14', sign: 'https://identitytoolkit.googleapis.com/v1', token: 'https://securetoken.googleapis.com/v1', extra: '' };
 function makeBoard({ $, save, store, num, runners, play }) {
   const KEY = 'ottam-board', TOP = 100; let me = null, pass = '', until = 0, turn = 0; try { me = JSON.parse(localStorage.getItem(KEY)); } catch {}
   const keep = v => { me = v; try { v ? localStorage.setItem(KEY, JSON.stringify(v)) : localStorage.removeItem(KEY); } catch {} }, live = () => !!(BOARD.url && BOARD.key);
