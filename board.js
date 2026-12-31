@@ -15,9 +15,9 @@ function makeBoard({ $, save, store, num, runners, play, welcome, locked }) {
   }
   const at = (path, q = '') => `${BOARD.url.replace(/\/+$/, '')}/${path}.json?auth=${pass}${q}${BOARD.extra}`;
   async function put(name) { await enter(true); const score = Math.floor(save.best); await ask(at('scores/' + me.id), { method: 'PUT', body: JSON.stringify({ name, score, who: save.who, at: { '.sv': 'timestamp' } }) }); save.name = name; save.posted = score; store(); }
-  // names: letters of any language, numbers and a little punctuation
-  const RUDE = /f+u+c+k|sh[i1]t|b[i1]tch|cunt|n[i1]gg|f[a4]gg|\brap(e|ist)|p[o0]rn|\bsex|whore|slut|pussy|myre|maire|thayoli|pundachi/i;
-  const wrong = n => [...n].length < 3 ? 'At least 3 letters, please' : n.length > 16 ? 'That is too long. 16 letters at most' : !/^[\p{L}\p{M}\p{N}\u200c\u200d ._-]+$/u.test(n) ? 'Letters, numbers and spaces only' : RUDE.test(n.replace(/[ ._-]/g, '')) || RUDE.test(n) ? 'Pick a friendlier name' : '';
+  // names: letters of any language, numbers and a little punctuation. Swearing is fine; slurs against groups of people are not, and one name is kept back, however it is spelled.
+  const SLUR = /n[i1]gg|f[a4]gg/i, plain = n => n.toLowerCase().replace(/[4@]/g, 'a').replace(/[5$]/g, 's').replace(/8/g, 'b').replace(/[^\p{L}\p{M}]/gu, '').replace(/(.)\1+/gu, '$1'), kept = n => /sabu|സാബു/.test(plain(n));
+  const wrong = n => [...n].length < 3 ? 'At least 3 letters, please' : n.length > 16 ? 'That is too long. 16 letters at most' : !/^[\p{L}\p{M}\p{N}\u200c\u200d ._-]+$/u.test(n) ? 'Letters, numbers and spaces only' : kept(n) ? 'That name is taken. Pick another one' : SLUR.test(n.replace(/[ ._-]/g, '')) ? 'Not that one. Pick another name' : '';
   async function load() {
     if (!me || save.best > (save.posted ?? -1)) await put(save.name); else { await enter(); if (save.posted < 0) await put(save.name); } const d = await ask(at('scores', `&orderBy="score"&limitToLast=${TOP}`)) || {}, rows = Object.entries(d).map(([id, r]) => ({ id, ...r })).sort((a, b) => b.score - a.score || a.at - b.at); let rank = rows.findIndex(r => r.id === me.id) + 1, more = false;
     if (!rank) { const up = Object.keys(await ask(at('scores', `&orderBy="score"&startAt=${save.posted + 1}&limitToLast=1000`)) || {}).length; rank = up + 1; more = up >= 1000; } // below the top hundred: count who is ahead
