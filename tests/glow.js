@@ -1,0 +1,6 @@
+// Pictures of every pickup's glow, near and far, and every board being ridden: node glow.js [quality]
+const q=+(process.argv[2]??1);require('./lib')(400,700,async(p,S)=>{await require('./pre2')(p,q);await p.addStyleTag({content:'#toast,#spot,#boost{display:none!important}'});const K=['magnet','board','sadya','chaya','kuda','nidhi'];
+const go=(z,f)=>p.evaluate(([z,K,f])=>{const o=ottam;o.reset(z);for(let i=0;i<60;i++){o.s.pl.inv=9;o.s.pl.near=0;o.s.objs.forEach(k=>{k.d=-999});sim(1,1/40)}o.s.objs.forEach(k=>k.m.visible=false);o.s.picks.forEach(k=>{k.d=-999});sim(1,.001);return 0},[z,K,f]);
+await go(0);await p.evaluate(K=>{const o=ottam;K.forEach((k,i)=>o.put(k,(i%3-1)*2.2,o.s.dist+(i<3?7:13)));o.s.coinsL.length=0;sim(1,.001);draw()},K);await p.screenshot({path:S+'glow_near.png'});
+await go(7);await p.evaluate(()=>{const o=ottam;o.put('nidhi',0,o.s.dist+42);o.put('chaya',2.2,o.s.dist+28);o.put('magnet',-2.2,o.s.dist+18);sim(1,.001);draw()});await p.screenshot({path:S+'glow_far.png'});
+for(const b of ['chundan','theyyam','bus','surf']){await go(4);await p.evaluate(b=>{const o=ottam;o.s.save.deck=b;o.s.pow.board=9;sim(20,1/40);o.s.objs.forEach(k=>k.m.visible=false);draw()},b);await p.screenshot({path:S+`ride_${b}.png`})}})

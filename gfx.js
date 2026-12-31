@@ -40,7 +40,7 @@ async function loadPhotos(big, tick) {
   const pic = src => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = src; }), L = PHOTOS.layers, A = big ? 1024 : 512, B = 512, col = new Uint8Array(A * A * 4 * L.length), nr = new Uint8Array(B * B * 4 * L.length);
   const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
   const into = async (src, s, out, i) => { const im = await pic(src); c.width = c.height = s; x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, s, s); out.set(x.getImageData(0, 0, s, s).data, i * s * s * 4); };
-  for (let i = 0; i < L.length; i++) { await into(L[i].map, A, col, i); await into(L[i].nr, B, nr, i); U.uAvg.value[i].set(...L[i].avg, L[i].own); tick?.((i + 1) / L.length); }
+  for (let i = 0; i < L.length; i++) { await into(L[i].map, A, col, i); await into(L[i].nr, B, nr, i); U.uAvg.value[i].set(...L[i].avg, L[i].own); tick?.((i + 1) / L.length); await new Promise(r => setTimeout(r)); }
   U.tPh.value = arrTex(col, A, L.length, true); U.tPn.value = arrTex(nr, B, L.length); U.uPh.value = 1;
   const lf = new THREE.Texture(await pic(PHOTOS.leaves)); lf.flipY = false; lf.colorSpace = THREE.SRGBColorSpace; lf.anisotropy = ANI; lf.needsUpdate = true; U.tLeaf.value = lf; LEAF.map = lf; LEAF.needsUpdate = true;
 }

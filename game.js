@@ -11,7 +11,8 @@ try {
   if (!old.route && old.reach !== undefined) { // the route grew from six places to twelve: keep everything already unlocked
     const was = ['kovalam', 'alappuzha', 'kochi', 'munnar', 'thrissur', 'bekal'], now = i => Math.max(0, ZONES.findIndex(z => z.id === was[i])); save.reach = now(old.reach); save.from = now(old.from || 0); }
 } catch {}
-save.route = 12;
+save.route = 12; for (const [k, v] of [['decks', ['vallam']], ['deck', 'vallam'], ['up', {}], ['skills', []], ['starts', 0], ['tabs', 0]]) if (save[k] === undefined) save[k] = v; // what the shop sells
+const has = k => save.skills.includes(k), ride = () => BOARDS.find(b => b.id === save.deck) || BOARDS[0], lasts = k => PN[k][2] * (1 + .2 * (save.up[k] || 0)) * (k === 'board' ? ride().time || 1 : 1);
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 
 /* ---------- goals ---------- */
@@ -57,7 +58,7 @@ const hills = [0, 1, 2].map(k => {
 const PMAT = surface('PICKUP'), protos = {}, pools = {};
 const ballOf = p => p.ball || (p.ball = new THREE.Box3().setFromObject(p).getBoundingSphere(new THREE.Sphere()));
 function take(kind, lib) {
-  const key = kind, p = pools[key] || (pools[key] = []); let m = p.pop();
+  const key = lib === PICK ? 'pick ' + kind : kind, p = pools[key] || (pools[key] = []); let m = p.pop();
   if (!m) { const pr = protos[key] || (protos[key] = lib[kind]()); m = pr.clone(); m.kind = key; if (lib !== PICK) { ballOf(pr); m.ball = pr.ball; m.parts = []; m.traverse(o => { if (o.isMesh) { m.parts.push(o); const n = sizeOf(o.geometry), who = o.material.defines?.CHAR; o.casts = o.material !== FAC && !o.material.isMeshLambertMaterial && !o.material.transparent && n > 40; o.gone = pr.isMesh ? 9 : who ? 2 : o.material === LEAF && n < 700 && lib === PROPS && pr.children[0].material === MAT && sizeOf(pr.children[0].geometry) > 700 ? 1 : 9; if (o.material === LEAF) { o.onBeforeRender = o.onBeforeShadow = ration; (m.green || (m.green = [])).push(o); } } if (o !== m && !o.userData.spin) { o.updateMatrix(); o.matrixAutoUpdate = false; } }); } if (lib === PROPS) m.traverse(o => { o.castShadow = false; }); if (lib === PICK) m.material = PMAT; }
   scene.add(m); m.visible = m.matrixWorldAutoUpdate = true; m.rotation.set(0, 0, 0); m.scale.setScalar(1); m.position.x = m.position.y = 0; return m;
 }
@@ -66,7 +67,7 @@ const TILES = {}; ZONES.forEach((z, i) => { TILES['tile' + i] = () => { const m 
 
 const MAXC = 420, coinMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(.34, .34, .1, 16).rotateX(Math.PI / 2), bendMat(new THREE.MeshStandardMaterial({ color: 0xffb81c, metalness: .85, roughness: .24, emissive: 0xc87400, emissiveIntensity: .55 })), MAXC);
 const coinIn = new THREE.InstancedMesh(new THREE.CylinderGeometry(.22, .22, .13, 14).rotateX(Math.PI / 2), bendMat(new THREE.MeshStandardMaterial({ color: 0xffdc6a, metalness: .8, roughness: .3, emissive: 0xffb020, emissiveIntensity: .7 })), MAXC);
-coinMesh.frustumCulled = coinIn.frustumCulled = false; for (const c of [coinMesh, coinIn]) c.material.defines = { ...c.material.defines, FAR: 1 }; scene.add(coinMesh, coinIn);
+coinMesh.frustumCulled = coinIn.frustumCulled = false; for (const c of [coinMesh, coinIn]) c.material.defines = { ...c.material.defines, FAR: 1 }; scene.add(coinMesh, coinIn); const coinHalo = new THREE.InstancedMesh(coinGeo, COINGLOW, MAXC); coinHalo.frustumCulled = false; coinHalo.renderOrder = 3; coinHalo.count = 0; scene.add(coinHalo);
 const NB = 90, bits = new THREE.InstancedMesh(new THREE.BoxGeometry(.13, .13, .13), bendMat(new THREE.MeshBasicMaterial()), NB), bit = Array.from({ length: NB }, () => ({ life: 0 })); bits.frustumCulled = false; scene.add(bits);
 for (let i = 0; i < NB; i++) bits.setColorAt(i, new THREE.Color(1, 1, 1));
 let bi = 0; const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E3 = new THREE.Euler(), V = new THREE.Vector3(), V1 = new THREE.Vector3(1, 1, 1), COL = new THREE.Color();
@@ -90,14 +91,14 @@ async function setHero(id) {
   if (wantHero !== id) return; if (hero && hero !== p) stage.remove(hero); hero = p; lean(hero); stage.add(hero); act = null; $('cfrom').classList.remove('wait');
 }
 let vasu = null; async function callVasu() { vasu = await PEOPLE.make('vasu'); vasu.visible = false; lean(vasu); stage.add(vasu); const l = make(b => { b.k = [.25, .9, 0, 0]; b.cyl(.012, .012, .42, 0xc9ccd0, 0, -.09, .16, 1.57, 0, 0, 8).sph(.07, 0xaeb4ba, 0, -.10, .39, 1, .55, 1, 12); }, true); vasu.bone('handR').add(l); }
-const deck = make(vallam, true); scene.add(deck); deck.visible = false; const kuda = make(b => umbrella(b, 0, 0, 0, 0xe0246a, .95), true); scene.add(kuda); kuda.visible = false;
+const deck = new THREE.Group(), decks = {}; BOARDS.forEach(b => { deck.add(decks[b.id] = make(b.make, true)); }); scene.add(deck); deck.visible = false; const kuda = make(b => umbrella(b, 0, 0, 0, 0xe0246a, .95), true); scene.add(kuda); kuda.visible = false;
 const shop = PROPS.chaya(); shop.traverse(o => { o.castShadow = true; }); scene.add(shop);
 const glow = new THREE.Mesh(new THREE.SphereGeometry(1.25, 18, 12), new THREE.MeshBasicMaterial({ color: 0xffb03a, transparent: true, opacity: .22, depthWrite: false })); glow.scale.set(.9, 1.1, .9); scene.add(glow); glow.visible = false;
 
 function clearWorld() { objs.forEach(o => drop(o.m)); picks.forEach(o => drop(o.m)); tiles.forEach(o => drop(o.m)); props.forEach(o => drop(o.m)); objs = []; picks = []; tiles = []; props = []; coinsL = []; }
 function reset(from) {
   clearWorld(); start = dist = from * ZL; Object.assign(pl, { x: 0, y: 0, vy: 0, lane: 0, from: 0, slide: 0, ground: true, near: 3.6, inv: 0, chain: 0, lean: 0 }); for (const k in pow) pow[k] = 0;
-  score = coins = runT = 0; bill = 50; speed = 17; spawnD = dist + 48; tileD = dist - TL; propD = [dist - 12, dist - 6, dist - 20, dist - 14]; propI = propI.map((_, i) => i + (rnd(3) | 0)); marks = []; markZ = Math.floor(dist / ZL) * ZL; banked = 0; powD = dist + 150; zone = -1; paint(1);
+  score = coins = runT = 0; bill = has('friend') ? 25 : 50; speed = 17; spawnD = dist + 48; tileD = dist - TL; propD = [dist - 12, dist - 6, dist - 20, dist - 14]; propI = propI.map((_, i) => i + (rnd(3) | 0)); marks = []; markZ = Math.floor(dist / ZL) * ZL; banked = 0; powD = dist + 150; zone = -1; paint(1);
   fill();
 }
 
@@ -125,6 +126,7 @@ const PAT = [
   [.3, (D, [a, b, c], f) => { put('bus', a, D + 6); put('bus', c, D + 6); put(low(D), b, D + 3); put('arch', b, D + 3 + 13 * f); line(b, D + 1, 5, .9, 1.1, 1.6); return 18 * f; }],
 ];
 const ELE = (D, [a, b, c], f) => { put('elephant', a, D + 3); put('elephant', b, D + 3); line(c, D - 3, 6); put('elephant', c, D + 3 + 15 * f); put(low(D), a, D + 3 + 15 * f); line(b, D + 14 * f, 6); return 19 * f; };
+const draw = w => { let r = Math.random() * Object.values(w).reduce((a, b) => a + b); for (const k in w) if ((r -= w[k]) < 0) return k; return 'magnet'; };
 let last = -1, marks = [], markZ = 0;
 const between = v => Array.isArray(v) ? rnd(v[0], v[1]) : v;
 function stand(k, s, side, d, far, mark) { // put one thing beside the road, sat properly on that place's ground
@@ -151,12 +153,12 @@ function fill() {
   while (spawnD < dist + post.q.view + 6) {
     const f = clamp(speed / 14, 1, 2.7), p = clamp((spawnD - start) / 2200, 0, 1); let i; do i = Math.random() * PAT.length | 0; while (i === last || PAT[i][0] > p + .05); last = i;
     const el = ZONES[zi(spawnD)].eleph && Math.random() < .28, L = shuffle(), len = (el ? ELE : PAT[i][1])(spawnD, L, f); const gap = speed * .8 + 4;
-    if (spawnD > powD && mode !== 'menu') { const kind = pick(['magnet', 'magnet', 'chaya', 'sadya', 'kuda', 'board']), m = take(kind, PICK), l = pick([-1, 0, 1]); m.position.x = l * LANE; picks.push({ kind, m, x: l * LANE, y: 1.1, d: spawnD + len + gap * .5 }); powD = spawnD + rnd(170, 260); }
+    if (spawnD > powD && mode !== 'menu') { const kind = draw(has('luck') ? { magnet: 22, sadya: 20, board: 14, chaya: 22, kuda: 20, nidhi: 11 } : { magnet: 32, sadya: 20, board: 15, chaya: 16, kuda: 13, nidhi: 4 }), m = take(kind, PICK), l = pick([-1, 0, 1]); m.position.x = l * LANE; picks.push({ kind, m, x: l * LANE, y: 1.1, d: spawnD + len + gap * .5 }); powD = spawnD + rnd(170, 260) * (has('luck') ? .72 : 1); }
     spawnD += len + gap;
   }
 }
 
-const post = makePost(R, scene, cam, sun, [water, glow, bits], () => props.filter(p => p.m.position.z < (quality < 2 ? -34 : -55) && !p.gate).map(p => p.m).concat(tiles.map(t => t.m.children[0]))), sky2 = makeWeather(scene); post.set(QUAL[quality]);
+const post = makePost(R, scene, cam, sun, [water, glow, bits, coinHalo], () => props.filter(p => p.m.position.z < (quality < 2 ? -34 : -55) && !p.gate).map(p => p.m).concat(tiles.map(t => t.m.children[0]))), sky2 = makeWeather(scene); post.set(QUAL[quality]);
 
 /* ---------- light and colour per place ---------- */
 const cur = {}; const tgt = z => ({ top: z.sky[0], bot: z.sky[1], sun: z.sun, wa: z.water[0], wb: z.water[1], h0: z.hills[0], h1: z.hills[1], h2: z.hills[2], gr: z.ground });
@@ -173,7 +175,7 @@ function paint(k) {
 
 /* ---------- controls ---------- */
 function move(s) { if (mode !== 'run') return; const n = clamp(pl.lane + s, -1, 1); if (n === pl.lane) return; pl.from = pl.lane; pl.lane = n; pl.lean = s; if (act?.k === 'roll') act = null; Sound.play('swipe'); }
-function jump() { if (mode !== 'run' || pow.kuda) return; if (pl.ground) { pl.vy = 13.2; pl.ground = false; pl.slide = 0; startJump(); Sound.play('jump'); bump('jump', 1); } else pl.want = .16; }
+function jump() { if (mode !== 'run' || pow.kuda) return; if (pl.ground) { pl.vy = 13.2 * (pow.board && ride().jump || 1); pl.ground = false; pl.twice = false; pl.slide = 0; startJump(); Sound.play('jump'); bump('jump', 1); } else if (has('jump2') && !pl.twice && pl.y > .5) { pl.twice = true; pl.vy = 12; startJump(); Sound.play('jump'); burst(pl.x, pl.y, 8, [0xffffff, 0x35b8ff], 3); } else pl.want = .16; }
 function duck() { if (mode !== 'run' || pow.kuda) return; if (!pl.ground) { pl.vy = -26; pl.dropRoll = true; } else if (!pl.slide) { Sound.play('slide'); bump('slide', 1); startSlide(); } pl.slide = .62; }
 
 /* ---------- parkour: which move to play, and how far through it we are ---------- */
@@ -189,7 +191,7 @@ function landed(v) {
   else if (pl.dropRoll || v < -17) act = { k: 'roll', c: 'roll', t: 0, d: .52, a: .1, b: 1 }; else if (act?.k === 'jump') act = { k: 'land', c: act.c, t: 0, d: .16, a: act.b, b: Math.min(1, act.b + .2) }; pl.dropRoll = false;
 }
 
-function useBoard() { if (mode !== 'run' || pow.board || pow.kuda || save.boards < 1) return; save.boards--; pow.board = 20; Sound.play('power'); burst(pl.x, pl.y + .3, 14, [0xffcf2b, 0xffffff, 0x7a4526]); hud(true); }
+function useBoard() { if (mode !== 'run' || pow.board || pow.kuda || save.boards < 1) return; save.boards--; pow.board = lasts('board'); Sound.play('power'); burst(pl.x, pl.y + .3, 14, [0xffcf2b, 0xffffff, 0x7a4526]); hud(true); }
 addEventListener('keydown', e => {
   if (e.target.closest?.('input')) return; const k = e.key.toLowerCase(), m = { arrowleft: () => move(-1), a: () => move(-1), arrowright: () => move(1), d: () => move(1), arrowup: jump, w: jump, arrowdown: duck, s: duck, ' ': useBoard, p: pause, escape: () => sheet ? closeSheet() : pause() }[k];
   if (mode === 'run' && m) { e.preventDefault(); if (!e.repeat) m(); } else if (k === 'escape' && m) m();
@@ -204,7 +206,7 @@ V0.addEventListener('pointerup', () => { if (tp && !tp.done) { const n = perform
 /* ---------- running ---------- */
 const topAt = (o, d) => o.kind === 'ramp' ? clamp((d - (o.d - o.len / 2)) / o.len, 0, 1) * o.h : o.h;
 function stumble(o) {
-  if (pl.inv > 0) return; if (pl.near > 0 && runT > 3.6) return crash(o, true); pl.near = 5.5; pl.inv = .7; Sound.play('clang'); act = { k: 'trip', c: 'duck2', t: 0, d: .42, a: .05, b: .95 }; shake = .35; Sound.play('bump'); burst(pl.x, pl.y + .8, 10, [0xffffff, 0xffcf2b]); toast('Careful!', 'Vasu chettan is catching up');
+  if (pl.inv > 0) return; if (pl.near > 0 && runT > 3.6) return crash(o, true); pl.near = has('quick') ? 3 : 5.5; pl.inv = .7; Sound.play('clang'); act = { k: 'trip', c: 'duck2', t: 0, d: .42, a: .05, b: .95 }; shake = .35; Sound.play('bump'); burst(pl.x, pl.y + .8, 10, [0xffffff, 0xffcf2b]); toast('Careful!', 'Vasu chettan is catching up');
 }
 let shake = 0, why = '';
 const WHY = { bus: 'That bus was not going to stop', auto: 'Autorickshaw wins', elephant: 'The elephant did not even notice', arch: 'Caught in the garlands', cow: 'The cow was here first', pothole: 'Classic pothole', barricade: 'It did say go slow', crates: 'Coconuts everywhere', ramp: 'Mind the plank' };
@@ -232,21 +234,23 @@ function runStep(dt) {
     const ox = o.w / 2 + .3 - Math.abs(o.x - pl.x); if (ox <= 0) continue; const top = topAt(o, dist + .3); if (pl.y >= top - (LOW[o.kind] ? .3 : .5) || pl.y + h <= o.y0) continue;
     if (pow.chaya) { shove(o); shake = .2; Sound.play('bump'); burst(pl.x, 1, 10, [0xffcf2b, 0xff7a1a]); continue; }
     if (pl.inv > 0) { if (LOW[o.kind] || o.kind === 'arch') o.hit = 1; else pl.inv = Math.max(pl.inv, .12); continue; }
+    if (LOW[o.kind] && pow.board && ride().smash) { o.hit = 1; shove(o); shake = .15; Sound.play('bump'); burst(pl.x, 1, 14, [0xff3a0a, 0xffc21f]); continue; }
     if (LOW[o.kind]) { o.hit = 1; shove(o); if (o.kind === 'cow' || o.kind === 'pothole') o.fly = null; stumble(o); if (mode !== 'run') return; continue; }
     const front = dz < (v - o.v) * dt + .35; if ((!front || ox < .32) && pl.lane !== pl.from && Math.abs(pl.x - tx) > .02) { const back = pl.from; pl.from = pl.lane; pl.lane = back; pl.lean = -pl.lean; stumble(o); if (mode !== 'run') return; pl.inv = Math.max(pl.inv, .5); continue; }
     crash(o); if (mode !== 'run') return;
   }
   // coins and pickups
-  for (const c of coinsL) { if (c.got) continue; const dz = c.d - dist; if (pow.magnet && dz < 15 && dz > -2) { const k = Math.min(1, 9 * dt); c.x += (pl.x - c.x) * k; c.y += (pl.y + .9 - c.y) * k; c.d += (dist - c.d) * k * .8; }
-    if (Math.abs(c.d - dist) < .8 && Math.abs(c.x - pl.x) < .75 && c.y > pl.y - .4 && c.y < pl.y + 2.1) { c.got = 1; coins++; score += 5 * mult(); pl.chain = pl.chainT > 0 ? pl.chain + 1 : 0; pl.chainT = .5; Sound.play('coin', Math.floor(pl.chain / 2)); if (coins % 2) burst(c.x, c.y, 3, [0xffe680, 0xffc21f], 2.5); bump('coins', 1); } }
+  const drift = has('nose') || pow.board && ride().pull, worth = pow.board && ride().gold || 1;
+  for (const c of coinsL) { if (c.got) continue; const dz = c.d - dist; if (dz < 15 && dz > -2 && (pow.magnet || drift && dz < 7 && Math.abs(c.x - pl.x) < 2.9)) { const k = Math.min(1, 9 * dt); c.x += (pl.x - c.x) * k; c.y += (pl.y + .9 - c.y) * k; c.d += (dist - c.d) * k * .8; }
+    if (Math.abs(c.d - dist) < .8 && Math.abs(c.x - pl.x) < .75 && c.y > pl.y - .4 && c.y < pl.y + 2.1) { c.got = 1; coins += worth; score += 5 * mult(); pl.chain = pl.chainT > 0 ? pl.chain + 1 : 0; pl.chainT = .5; Sound.play('coin', Math.floor(pl.chain / 2)); if (coins % 2) burst(c.x, c.y, 3, [0xffe680, 0xffc21f], 2.5); bump('coins', 1); } }
   for (const p of picks) if (!p.got && Math.abs(p.d - dist) < 1 && Math.abs(p.x - pl.x) < 1 && p.y > pl.y - .8 && p.y < pl.y + 2.2) { p.got = 1; p.m.visible = false; grab(p.kind); }
   const z = zi(dist); if (z !== zone) { zone = z; const lap = Math.floor(dist / ZL); if (lap < NZ && lap > save.reach) { save.reach = lap; store(); } toast(ZONES[z].ml, `${ZONES[z].name}: ${ZONES[z].note}`, 1); Sound.play('zone'); Sound.tempo(108 + Math.min(36, runT * .25)); }
   for (const p of props) if (p.name && !p.told && p.d - dist < 62 && p.d > dist) { p.told = 1; spot(p.name, p.ml); }
   hud();
 }
-const PN = { magnet: ['Magnet', 'Coins fly to you', 10], chaya: ['Chaya boost', 'Run through anything', 4.5], sadya: ['Sadya feast', 'Double score', 12], kuda: ['Pooram kuda', 'Up, up and away', 7], board: ['Boat board', 'Double-tap or press space to ride', 0] };
+const PN = { magnet: ['Magnet', 'Coins fly to you', 10], chaya: ['Chaya boost', 'Run through anything', 4.5], sadya: ['Sadya feast', 'Double score', 12], kuda: ['Pooram kuda', 'Up, up and away', 7], board: ['Boat board', 'Double-tap or press space to ride', 20], nidhi: ['Temple treasure', '100 coins', 0] };
 function grab(k) {
-  Sound.play('power'); burst(pl.x, pl.y + 1, 18, [0xffcf2b, 0xe0246a, 0x37c871, 0xffffff], 5); bump('power', 1); toast(PN[k][0], PN[k][1]); if (k === 'board') { save.boards++; return; } pow[k] = PN[k][2];
+  Sound.play('power'); burst(pl.x, pl.y + 1, 18, [0xffcf2b, 0xe0246a, 0x37c871, 0xffffff], 5); bump('power', 1); toast(PN[k][0], PN[k][1], 0, PICKR[k]); const rare = RARITY[PICKR[k]][1]; burst(pl.x, pl.y + 1, { common: 6, rare: 14, epic: 26, legendary: 44 }[PICKR[k]], [rare, 0xffffff], 7); if (k === 'nidhi') { coins += 100; Sound.play('goal'); shake = .25; return; } if (k === 'board') { save.boards++; return; } if (PICKR[k] === 'epic') Sound.play('goal'); pow[k] = lasts(k);
   if (k === 'kuda') { const L = shuffle(); for (let i = 0; i < 5; i++) for (let j = 0; j < 9; j++) coinsL.push({ x: mix(L[i % 3], L[(i + 1) % 3], clamp((j - 5) / 4, 0, 1)) * LANE, y: 7.8, d: dist + 24 + i * 19 + j * 2.1 }); }
 }
 
@@ -302,7 +306,7 @@ const cp = new THREE.Vector3(0, 1.6, 5), cl = new THREE.Vector3(0, 1, 0), wantP 
 function place() {
   const gone = o => dist - o.d > 26; const sweep = a => a.filter(o => { if (gone(o) || o.got === 1) { drop(o.m); return false; } o.m.position.z = dist - o.d; return true; });
   objs = objs.filter(o => { if (dist - o.d - o.len / 2 > 8 || o.y > 25) { o.m.rotation.set(0, 0, 0); drop(o.m); return false; } o.m.position.z = dist - o.d; if (o.kind === 'bus' || o.kind === 'auto') { const n = o.d - o.len / 2 - dist < [18, 28, 44][quality]; if (o.near !== n) nearby(o.m, o.near = n); } return true; }); tiles = sweep(tiles); props = sweep(props); trim(props, post.q); trim(tiles, post.q, true); for (const o of objs) { const f = o.d - o.len / 2 - dist, L = post.q.lod, n = f > L[1] ? 2 : f > L[0] ? 1 : 0; if (o.m.parts) { const h = crowdLod(f); if (o.m.lod !== n || o.m.ppl !== h) setLod(o.m, n, h); const y = f + o.len + 9 > post.q.view * .72; if (o.m.fd !== y) setFar(o.m, y); } } picks = sweep(picks); coinsL = coinsL.filter(c => !c.got && dist - c.d < 5);
-  let n = 0; for (const c of coinsL) { const z = dist - c.d; if (z < -post.q.view || n >= MAXC) continue; E3.set(0, time * 3.4 + c.d * .25, 0); M4.compose(V.set(c.x, c.y, z), Q.setFromEuler(E3), V1); coinMesh.setMatrixAt(n, M4); coinIn.setMatrixAt(n++, M4); }
+  let n = 0, near = 0; for (const c of coinsL) { const z = dist - c.d; if (z < -post.q.view || n >= MAXC) continue; E3.set(0, time * 3.4 + c.d * .25, 0); M4.compose(V.set(c.x, c.y, z), Q.setFromEuler(E3), V1); coinMesh.setMatrixAt(n, M4); coinIn.setMatrixAt(n++, M4); if (z > -75) { M4.makeTranslation(c.x, c.y, z); coinHalo.setMatrixAt(near++, M4); } } coinHalo.count = near; coinHalo.instanceMatrix.needsUpdate = true;
   coinMesh.count = coinIn.count = n; coinMesh.instanceMatrix.needsUpdate = coinIn.instanceMatrix.needsUpdate = true;
 }
 function frame(dt) {
@@ -311,7 +315,7 @@ function frame(dt) {
   if (mode === 'crash') { crashT += dt; if (pl.y > 0 && !pl.ground) pl.y = Math.max(0, pl.y - 9 * dt); if (crashT > 1.5) over(); }
   if (mode !== 'pause') {
     place(); for (const o of objs) if (o.fly) { const f = o.fly; f.vy -= 26 * dt; o.m.position.x += f.vx * dt; o.m.position.y += f.vy * dt; o.d -= f.vz * dt; o.m.rotation.z += f.r * dt; o.m.rotation.x += 3 * dt; }
-    for (const p of picks) { p.m.position.y = p.y + Math.sin(time * 4) * .12; p.m.rotation.y = time * 2.2; }
+    for (const p of picks) { p.m.position.y = p.y + .1 + Math.sin(time * 4) * .14; p.m.rotation.y = time * 2.2; p.m.scale.setScalar(1.22 + .05 * Math.sin(time * 5)); }
     for (let i = 0; i < NB; i++) { const b = bit[i]; if (b.life > 0) { b.life -= dt; b.vy -= 14 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += (b.vz + (running ? speed * .3 : 0)) * dt; M4.compose(V.set(b.x, b.y, b.z), Q.setFromEuler(E3.set(b.life * 9, b.life * 7, 0)), V1); } else M4.makeScale(0, 0, 0); bits.setMatrixAt(i, M4); } bits.instanceMatrix.needsUpdate = true;
   }
   const menu = mode === 'menu', riding = pow.board > 0 && !pow.kuda, down = mode === 'crash' || mode === 'over';
@@ -322,7 +326,7 @@ function frame(dt) {
     else if (down) hero.show('fall', clamp(crashT / .75, 0, 1), { fade: .12, still: crashT > .8 }); else { const m = moveNow(); perform(hero, m); }
     hero.apply(dt, time, pow.kuda ? 1.3 : 1); hero.visible = !(running && pl.inv > 0 && pl.inv < 1.7 && !act && Math.floor(time * 14) % 2);
   }
-  deck.visible = riding && !menu; if (riding) { deck.position.set(pl.x, pl.y + .17 + Math.sin(time * 6) * .03, 0); deck.rotation.set(0, Math.PI - pl.lean * .4 + Math.PI, -pl.lean * .3); }
+  deck.visible = riding && !menu; if (riding) { for (const b in decks) decks[b].visible = b === save.deck; deck.position.set(pl.x, pl.y + .17 + Math.sin(time * 6) * .03, 0); deck.rotation.set(0, Math.PI - pl.lean * .4 + Math.PI, -pl.lean * .3); }
   kuda.visible = pow.kuda > 0; if (kuda.visible) { hero?.bone('handR').getWorldPosition(V); kuda.position.set(V.x, V.y + 1.62, V.z); kuda.rotation.y = time * 2; } glow.visible = pow.chaya > 0; glow.position.set(pl.x, pl.y + .9, 0);
   if (vasu && mode !== 'pause') chase(dt, menu, down);
   shop.visible = dist - start < 40; shop.position.set(aspect > 1.1 ? 4.7 : 3.6, 0, dist - start - 4.6); shop.rotation.y = -.42;
@@ -358,28 +362,32 @@ function loop(t) {
 }
 function setQuality(q) { quality = q; post.set(QUAL[q]); first = 0; seen = frames = slow = 0; climb(rungs[q] || 0); menuUI(); }
 // Load every material onto the graphics card in one go, near and far versions, so nothing has to be prepared in the middle of a run.
-function prime() {
-  const g = new THREE.Group(), done = new Set(); for (const k in protos) protos[k].traverse(o => { if (!o.isMesh || done.has(o.material)) return; done.add(o.material); for (const m of new Set([o.material, farTwin(o.material)])) { const c = new THREE.Mesh(o.geometry, m); c.frustumCulled = false; c.castShadow = c.receiveShadow = true; g.add(c); } });
-  g.scale.setScalar(1e-4); g.position.set(0, 1, -4); scene.add(g); const v = vasu?.visible; if (vasu) vasu.visible = true; frameCost(); if (vasu) vasu.visible = v; scene.remove(g);
+async function prime() {
+  const g = new THREE.Group(), done = new Set(), one = (geo, m) => { const c = new THREE.Mesh(geo, m); c.frustumCulled = false; c.castShadow = c.receiveShadow = !m.transparent; g.add(c); }; for (const k in protos) protos[k].traverse(o => { if (!o.isMesh || done.has(o.material)) return; done.add(o.material); for (const m of new Set([o.material, farTwin(o.material)])) one(o.geometry, m); });
+  g.scale.setScalar(1e-4); g.position.set(0, 1, -4); scene.add(g); const v = vasu?.visible; if (vasu) vasu.visible = true;
+  const to = QUAL[quality].direct ? null : new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), only = (c, f) => { const h = scene.children.filter(x => x !== g && !x.isLight && x !== sun.target && x.visible), k = g.children.map(x => x.visible); h.forEach(x => { x.visible = false; }); g.children.forEach(x => { x.visible = x === c; }); g.updateMatrixWorld(true); R.setRenderTarget(to); R.shadowMap.autoUpdate = false; f(); R.setRenderTarget(null); h.forEach(x => { x.visible = true; }); g.children.forEach((x, i) => { x.visible = k[i]; }); };
+  if (R.extensions.has('KHR_parallel_shader_compile')) { for (const c of [...g.children]) { R.setRenderTarget(to); R.compile(c, cam, scene); R.setRenderTarget(null); await nap(); } R.setRenderTarget(to); const ready = R.compileAsync(g, cam, scene); R.setRenderTarget(null); try { await Promise.race([ready, new Promise(r => setTimeout(r, 6000))]); } catch {} } // the graphics driver prepares these on the side where it can
+  for (const c of [...g.children]) { only(c, () => R.render(scene, cam)); await nap(); } R.setRenderTarget(null); to?.dispose(); // and one at a time, so the loading screen never waits long
+  frameCost(); if (vasu) vasu.visible = v; scene.remove(g);
 }
 const px4 = new Uint8Array(4); function frameCost() { const g = R.getContext(), t = performance.now(); frame(0); g.bindFramebuffer(g.FRAMEBUFFER, null); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px4); return performance.now() - t; }
-const typical = () => { const a = frameCost(); if (a > 70) return a; return [frameCost(), frameCost(), frameCost(), frameCost()].sort((a, b) => a - b)[2]; };
+const typical = async () => { const T = []; for (let i = 0; i < 5; i++) { await nap(); T.push(frameCost()); if (T[0] > 70) return T[0]; } return T.slice(1).sort((a, b) => a - b)[2]; };
 // Draw the real scene a few times at each setting and keep the best one this device can hold with room to spare.
-function bench() { let best = 0; for (const q of COARSE ? [1] : [1, 2]) { setQuality(q); prime(); if (frameCost() > 60 || typical() > (q > 1 ? 7 : 8.5)) break; best = q; } setQuality(best); save.auto = { q: best }; store(); }
-// Then match the sharpness to the device: every effect of the chosen setting stays, drawn with as many dots as it can keep smooth.
-function fit() { prime(); if (rungs[quality] !== undefined) return; while (rung < 5) { const t = typical(); if (t < 9) break; climb(rung + (t > 36 ? 4 : t > 18 ? 2 : 1)); } rungs[quality] = rung; store(); }
+async function bench() { let best = 0; for (const q of COARSE ? [1] : [1, 2]) { setQuality(q); await prime(); if (await typical() > (q > 1 ? 7 : 8.5)) break; best = q; } if (best !== quality) setQuality(best); save.auto = { q: best }; store(); }
+// Then match the sharpness to the device: start on the rung of the ladder that keeps up.
+async function fit() { await prime(); if (rungs[quality] !== undefined) return; while (rung < 5) { const t = await typical(); if (t < 9) break; climb(rung + (t > 36 ? 4 : t > 18 ? 2 : 1)); } rungs[quality] = rung; store(); }
 // big screens get a sensible number of dots
 function size() { const w = innerWidth, h = innerHeight; aspect = w / h; const d = Math.min(dpr, Math.sqrt(QUAL[quality].pix / (w * h))); R.setPixelRatio(d); R.setSize(w, h, false); post.size(R.domElement.width, R.domElement.height); cam.aspect = aspect; cam.updateProjectionMatrix(); skyM.uniforms.asp.value = aspect; }
 addEventListener('resize', size);
 
 /* ---------- screens ---------- */
 let sheet = null, tt; const body = document.body, num = n => Math.floor(n).toLocaleString('en-IN');
-function toast(a, b, big) { $('toastA').textContent = a; $('toastB').textContent = b; const t = $('toast'); t.className = big ? 'on big' : 'on'; clearTimeout(tt); tt = setTimeout(() => { t.className = ''; }, big ? 2400 : 1700); }
+function toast(a, b, big, r) { $('toast').dataset.r = r || ''; $('toastR').textContent = r ? RARITY[r][0] : ''; $('toastA').textContent = a; $('toastB').textContent = b; const t = $('toast'); t.className = big ? 'on big' : 'on'; clearTimeout(tt); tt = setTimeout(() => { t.className = ''; }, big ? 2400 : 1700); }
 let st; function spot(en, ml) { $('spotA').textContent = ml || ''; $('spotB').textContent = en; $('spot').className = 'on'; clearTimeout(st); st = setTimeout(() => { $('spot').className = ''; }, 3600); }
 let hc = 0, powH = ''; function hud(now) {
-  if (!now && hc++ % 6) return; $('score').textContent = num(score); $('mult').textContent = '×' + mult() * (pow.sadya ? 2 : 1); $('cash').textContent = num(coins); $('boards').textContent = save.boards; $('ride').disabled = save.boards < 1 || pow.board > 0;
+  if (!now && hc++ % 6) return; if (runT > 7) $('boost').hidden = true; $('score').textContent = num(score); $('mult').textContent = '×' + mult() * (pow.sadya ? 2 : 1); $('cash').textContent = num(coins); $('boards').textContent = save.boards; $('ride').disabled = save.boards < 1 || pow.board > 0;
   const z = ZONES[(zi(dist) + 1) % NZ], left = ZL - dist % ZL; $('next').textContent = `${z.name} in ${Math.ceil(left / 10) * 10} m`; $('nextbar').style.width = (100 - left / ZL * 100) + '%';
-  const ph = Object.keys(pow).filter(k => pow[k] > 0).map(k => `<div><svg class="i"><use href="#i-${k === 'board' ? 'boat' : k}"/></svg><b>${PN[k][0]}</b><i style="width:${Math.min(100, pow[k] / (PN[k][2] || 20) * 100)}%"></i></div>`).join(''); if (ph !== powH) $('pow').innerHTML = powH = ph;
+  const ph = Object.keys(pow).filter(k => pow[k] > 0).map(k => `<div><svg class="i"><use href="#i-${k === 'board' ? 'boat' : k}"/></svg><b>${PN[k][0]}</b><i style="width:${Math.min(100, pow[k] / lasts(k) * 100)}%"></i></div>`).join(''); if (ph !== powH) $('pow').innerHTML = powH = ph;
 }
 const label = (id, t) => { const b = $(id); b.querySelector('.t').textContent = t; b.classList.toggle('long', t.length > 14); }; // buttons keep their icon
 let ci = Math.max(0, CHARS.findIndex(c => c.id === save.who));
@@ -396,19 +404,22 @@ function go() {
   Sound.start(); const c = CHARS[ci]; if (!save.owned.includes(c.id)) { if (save.coins < c.price) return; save.coins -= c.price; save.owned.push(c.id); save.who = c.id; store(); menuUI(); Sound.play('goal'); burst(0, 1.4, 40, [0xffcf2b, 0xe0246a, 0x37c871, 0xffffff], 5); return; }
   if (!hero || !vasu || wantHero !== save.who) return; closeSheet(); if (!save.seen) { save.seen = true; store(); open('help'); $('helpgo').hidden = false; return; } begin();
 }
-function begin() { closeSheet(); $('helpgo').hidden = true; reset(save.from); swing = 0; gap = 4.2; trail.length = 0; act = null; screen('run'); hud(true); Sound.start(); Sound.restart(); Sound.tempo(108); Sound.music(true); document.activeElement?.blur?.(); }
+function headStart() { if (mode !== 'run' || save.starts < 1 || runT > 7 || pow.kuda) return; save.starts--; store(); pow.kuda = 8; runT += 10; $('boost').hidden = true; Sound.play('power'); toast('Head start', 'Up and over the first stretch', 0, 'rare'); const L = shuffle(); for (let i = 0; i < 5; i++) for (let j = 0; j < 9; j++) coinsL.push({ x: mix(L[i % 3], L[(i + 1) % 3], clamp((j - 5) / 4, 0, 1)) * LANE, y: 7.8, d: dist + 26 + i * 19 + j * 2.1 }); }
+function begin() { closeSheet(); $('helpgo').hidden = true; reset(save.from); swing = 0; gap = 4.2; trail.length = 0; act = null; screen('run'); hud(true); $('boost').hidden = save.starts < 1; $('starts').textContent = save.starts; Sound.start(); Sound.restart(); Sound.tempo(108); Sound.music(true); document.activeElement?.blur?.(); }
 const chip = (() => { try { const g = R.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return String(g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER)).replace(/^ANGLE \(|\)$|Direct3D.*|vs_\d.*|\(0x\w+\)/g, '').replace(/^[^,]+, /, '').replace(/, .*$/, '').trim().slice(0, 44); } catch { return ''; } })(), software = /swiftshader|llvmpipe|software|basic render/i.test(chip);
 const speedLine = () => { $('speed').textContent = fps ? `${Math.round(fps)} frames a second, ${QUAL[quality].name}${rung ? ` step ${rung}` : ''}, ${chip}` : ''; };
 function pause() { if (mode !== 'run') return; speedLine(); screen('pause'); Sound.music(false); store(); $('resume').focus(); }
 function resume() { if (mode !== 'pause') return; Sound.start(); screen('run'); Sound.music(true); document.activeElement?.blur?.(); }
 function over() {
   screen('over'); const best = score > save.best && score > 0; if (best) save.best = Math.floor(score); save.coins += coins - banked; banked = coins; store(); $('why').textContent = why; $('oscore').textContent = num(score); $('odist').textContent = num(dist - start) + ' m'; $('ocoins').textContent = num(coins); $('obest').textContent = best ? 'New best!' : num(save.best);
-  label('pay', `Pay the tea bill: ${bill} coins`); $('pay').disabled = save.coins < bill; $('opurse').textContent = `You have ${num(save.coins)} coins`; }
-function pay() { if (save.coins < bill) return; save.coins -= bill; bill *= 2; objs = objs.filter(o => { if (o.d - dist < 45) { drop(o.m); return false; } return true; }); pl.y = 0; pl.vy = 0; pl.ground = true; pl.inv = 2; pl.near = 0; pl.slide = 0; pl.x = pl.lane * LANE; pl.from = pl.lane; store(); screen('run'); Sound.start(); Sound.music(true); toast('Bill paid', 'Off you go'); hud(true); document.activeElement?.blur?.(); }
-function open(id) { closeSheet(); sheet = $(id); sheet.hidden = false; if (id === 'map') drawMap(); if (id === 'goals') drawGoals(); sheet.querySelector('button').focus({ preventScroll: true }); Sound.play('tap'); }
+overUI(); }
+function overUI() { const t = save.tabs > 0; label('pay', t ? `Put it on the tab, ${save.tabs} left` : `Pay the tea bill: ${bill} coins`); $('pay').disabled = !t && save.coins < bill; $('opurse').textContent = `You have ${num(save.coins)} coins`; }
+function pay() { if (save.tabs > 0) save.tabs--; else { if (save.coins < bill) return; save.coins -= bill; bill *= 2; } objs = objs.filter(o => { if (o.d - dist < 45) { drop(o.m); return false; } return true; }); pl.y = 0; pl.vy = 0; pl.ground = true; pl.inv = 2; pl.near = 0; pl.slide = 0; pl.x = pl.lane * LANE; pl.from = pl.lane; store(); screen('run'); Sound.start(); Sound.music(true); toast('Off you go', 'Before he changes his mind'); hud(true); document.activeElement?.blur?.(); }
+function open(id) { closeSheet(); sheet = $(id); sheet.hidden = false; if (id === 'map') drawMap(); if (id === 'goals') drawGoals(); if (id === 'shop') counter.draw(); sheet.querySelector('button').focus({ preventScroll: true }); Sound.play('tap'); }
 function closeSheet() { if (sheet) sheet.hidden = true; sheet = null; }
 function drawGoals() { $('gtitle').textContent = `Finish all three for score ×${mult() + 1}`; $('glist').innerHTML = goals.map((g, i) => `<li><span>${g.text}</span><b>${num(Math.min(save.prog[i], g.n))} of ${num(g.n)}</b><i><u style="width:${Math.min(100, save.prog[i] / g.n * 100)}%"></u></i></li>`).join(''); $('stock').textContent = `You have ${save.boards}. Each one takes a crash for you.`; $('buyboard').disabled = save.coins < 80; }
 
+const counter = makeShop({ $, save, store, num, runners: CHARS, play: k => Sound.play(k), wear(id) { save.who = id; ci = CHARS.findIndex(c => c.id === id); setHero(id); }, spent() { menuUI(); if (mode === 'over') overUI(); } });
 /* ---------- map ---------- */
 const OUT = [[75,12.79],[74.98,12.73],[75.05,12.66],[75.15,12.68],[75.2,12.63],[75.28,12.61],[75.34,12.46],[75.42,12.37],[75.48,12.29],[75.58,12.15],[75.72,12.06],[75.88,11.94],[76.11,11.97],[76.12,11.84],[76.33,11.73],[76.43,11.63],[76.23,11.56],[76.24,11.46],[76.41,11.43],[76.54,11.35],[76.45,11.18],[76.7,11.23],[76.74,11.05],[76.65,10.92],[76.82,10.86],[76.9,10.77],[76.87,10.63],[76.8,10.63],[76.82,10.3],[76.97,10.21],[77.16,10.35],[77.25,10.22],[77.26,10.12],[77.19,10.09],[77.26,9.96],[77.2,9.89],[77.23,9.79],[77.15,9.61],[77.34,9.6],[77.4,9.5],[77.27,9.29],[77.25,9.14],[77.13,9.01],[77.24,8.86],[77.16,8.74],[77.27,8.54],[77.19,8.49],[77.13,8.38],[77.1,8.3],[76.97,8.39],[76.55,8.9],[76.46,9.14],[76.34,9.42],[76.24,9.96],[76.17,10.17],[76.03,10.53],[75.91,10.79],[75.83,11.12],[75.68,11.45],[75.54,11.68],[75.45,11.78],[75.3,11.94],[75.19,12.1],[74.97,12.5],[74.87,12.75]];
 const px = ([a, b]) => [(a - 74.55) * 98, (12.95 - b) * 100].map(n => +n.toFixed(1)); let sel = save.from;
@@ -427,31 +438,31 @@ const step = d => { sel = (sel + d + NZ) % NZ; drawMap(); Sound.play('tap'); }; 
 $('mgo').onclick = () => { save.from = sel; store(); closeSheet(); toMenu(); go(); };
 
 const on = (id, f) => { $(id).onclick = e => { Sound.start(); f(e); }; };
-on('go', go); on('prevc', () => turn(-1)); on('nextc', () => turn(1)); on('bmap', () => { sel = save.from; open('map'); }); on('bgoals', () => open('goals')); on('bhelp', () => { $('helpgo').hidden = true; open('help'); }); on('helpgo', begin); on('bpause', pause); on('resume', resume); on('quit', () => { save.coins += coins - banked; store(); toMenu(); }); on('ride', useBoard); on('pay', pay); on('again', begin); on('home', toMenu);
+on('go', go); on('bshop', () => open('shop')); on('oshop', () => open('shop')); on('boost', headStart); on('prevc', () => turn(-1)); on('nextc', () => turn(1)); on('bmap', () => { sel = save.from; open('map'); }); on('bgoals', () => open('goals')); on('bhelp', () => { $('helpgo').hidden = true; open('help'); }); on('helpgo', begin); on('bpause', pause); on('resume', resume); on('quit', () => { save.coins += coins - banked; store(); toMenu(); }); on('ride', useBoard); on('pay', pay); on('again', begin); on('home', toMenu);
 on('buyboard', () => { if (save.coins < 80) return; save.coins -= 80; save.boards++; store(); drawGoals(); menuUI(); Sound.play('power'); }); const flip = () => { save.mute = !save.mute; Sound.mute(save.mute); store(); menuUI(); }; on('sound', flip); on('sound2', flip);
-const cycle = () => { const o = ['auto', 0, 1, 2]; save.gfx = o[(o.indexOf(save.gfx) + 1) % 4]; store(); delete rungs[save.gfx]; save.gfx === 'auto' ? (Object.keys(rungs).forEach(k => delete rungs[k]), bench()) : setQuality(save.gfx); fit(); Sound.play('tap'); }; on('gfx', cycle); on('gfx2', cycle);
+let testing = false; const cycle = async () => { if (testing) return; testing = true; const o = ['auto', 0, 1, 2]; save.gfx = o[(o.indexOf(save.gfx) + 1) % 4]; store(); Sound.play('tap'); if (save.gfx === 'auto') { Object.keys(rungs).forEach(k => delete rungs[k]); await bench(); } else { delete rungs[save.gfx]; setQuality(save.gfx); } await fit(); testing = false; }; on('gfx', cycle); on('gfx2', cycle);
 document.querySelectorAll('.close').forEach(b => b.onclick = closeSheet); document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); }); addEventListener('blur', pause);
 
 /* ---------- every model in the game is built while loading, so a run never has to wait for one ---------- */
 const everything = () => [...ZONES.flatMap((z, n) => [['tile' + n, TILES], ['gate' + n, TILES], ...[...z.L.near, ...z.L.far, ...z.R.near, ...z.R.far, ...z.marks.map(m => m[0])].map(k => [k, PROPS])]), ...Object.keys(ROAD).filter(k => k !== 'gate').map(k => [k, ROAD]), ...Object.keys(PICK).map(k => [k, PICK])];
-const nap = () => new Promise(r => setTimeout(r));
+const nap = () => new Promise(r => { let once = 0; const f = () => once++ || setTimeout(r); requestAnimationFrame(f); setTimeout(f, 60); }); // let the loading screen draw a frame
 async function buildAll(tick) {
-  const L = everything(); let t = performance.now(); for (let i = 0; i < L.length; i++) { const [k, l] = L[i]; protos[k] || (protos[k] = l[k]()); if (l !== PICK && !protos[k].slim) { ballOf(protos[k]); slim(protos[k]); protos[k].slim = 1; } if (performance.now() - t > 24) { tick((i + 1) / L.length); await nap(); t = performance.now(); } }
+  const L = everything(); let t = performance.now(); for (let i = 0; i < L.length; i++) { const [name, l] = L[i], k = l === PICK ? 'pick ' + name : name; protos[k] || (protos[k] = l[name]()); if (l !== PICK && !protos[k].slim) { ballOf(protos[k]); slim(protos[k]); protos[k].slim = 1; } if (performance.now() - t > 13) { tick((i + 1) / L.length); await nap(); t = performance.now(); } }
   // then draw each one once, in every level of detail, far too small to see: that puts it all on the graphics card
   const all = Object.values(protos).flatMap(q => { const a = []; q.traverse(o => o.isMesh && a.push(o)); return a; });
-  const hide = scene.children.filter(c => !c.isLight && !(c.isObject3D && c === sun.target) && c.visible), dot = new THREE.WebGLRenderTarget(8, 8); hide.forEach(c => { c.visible = false; });
-  for (let n = 0; n < 3; n++) for (let i = 0; i < all.length; i += 60) { const g = new THREE.Group(); for (const o of all.slice(i, i + 60)) { const c = new THREE.Mesh((o.geometry.userData.lods || [o.geometry])[Math.min(n, o.geometry.userData.lods ? 2 : 0)], o.material); c.frustumCulled = false; g.add(c); } g.scale.setScalar(1e-4); g.position.set(0, 1, -4); scene.add(g); g.updateMatrixWorld(true); R.setRenderTarget(dot); R.shadowMap.autoUpdate = false; R.render(scene, cam); scene.remove(g); await nap(); }
-  R.setRenderTarget(null); dot.dispose(); hide.forEach(c => { c.visible = true; });
+  const plain = new THREE.MeshBasicMaterial(), dot = new THREE.WebGLRenderTarget(8, 8), room = new THREE.Scene(); // a plain colour will do: it is the shapes that need sending
+  for (let n = 0; n < 3; n++) for (let i = 0; i < all.length; i += 30) { room.clear(); for (const o of all.slice(i, i + 30)) { const c = new THREE.Mesh((o.geometry.userData.lods || [o.geometry])[Math.min(n, o.geometry.userData.lods ? 2 : 0)], plain); c.frustumCulled = false; c.scale.setScalar(1e-4); c.position.set(0, 1, -4); room.add(c); } R.setRenderTarget(dot); R.render(room, cam); R.setRenderTarget(null); await nap(); }
+  dot.dispose(); plain.dispose();
 }
 
 /* ---------- boot ---------- */
 async function boot(old) {
   try { await Promise.race([Promise.all([document.fonts.load(`800 40px "Baloo Chettan 2"`, 'ചായക്കട'), document.fonts.load(`800 40px "Baloo Chettan 2"`, 'Kochi')]), new Promise(r => setTimeout(r, 3000))]); } catch {}
-  Sound.mute(save.mute); size(); const say = window.loading || (() => {}); say('Planting coconut trees', .3); try { await loadPhotos(quality > 0 && !matchMedia('(pointer: coarse)').matches, f => say('Planting coconut trees', .3 + f * .15)); } catch (e) { console.warn('photos', e); } say('Waking up Vasu chettan', .46); try { await Promise.all([callVasu(), setHero(save.who)]); } catch {} if (!hero || !vasu) { say('Could not load the characters. Check your connection and reload.', 0); $('load').classList.add('bad'); return; } toMenu(); if (old?.run) { reset(0); start = old.run.start; dist = old.run.dist; clearWorld(); spawnD = dist + 50; tileD = Math.floor(dist / TL) * TL - TL; propD = propD.map(() => dist - 10); fill(); score = old.run.score; coins = old.run.coins; banked = old.run.banked || 0; runT = old.run.t; screen('pause'); hud(true); paint(1); }
-  cp.copy(aspect > 1.1 ? V.set(-.55, 1.35, 3.7) : V.set(.1, 1.4, 4.1)); say('Building Kerala', .5); await buildAll(f => say('Building Kerala', .5 + f * .42));
-  for (const m of [...SURF, FAC, VEH, FIG]) for (const k of ['map', 'roughnessMap']) if (m[k]?.image) R.initTexture(m[k]);
-  say('Tying the mundu', .95); await new Promise(r => setTimeout(r, 30)); if (save.gfx === 'auto' && !save.auto) bench(); climb(rungs[quality] || 0); fit(); frame(0); say('Run!', 1); await new Promise(r => setTimeout(r, 380)); $('load').classList.add('go'); setTimeout(() => $('load').remove(), 560); requestAnimationFrame(t => { prev = t; loop(t); });
+  Sound.mute(save.mute); size(); const say = window.loading || (() => {}); say('Planting coconut trees', .3); try { await loadPhotos(quality > 0 && !matchMedia('(pointer: coarse)').matches, f => say('Planting coconut trees', .3 + f * .15)); } catch (e) { console.warn('photos', e); } say('Waking up Vasu chettan', .46); try { await Promise.all([callVasu(), setHero(save.who)]); } catch {} if (!hero || !vasu) { say('Could not load the characters. Check your connection and reload.', 0); $('load').classList.add('bad'); return; } say('Building Kerala', .5); await buildAll(f => say('Building Kerala', .5 + f * .42)); toMenu(); if (old?.run) { reset(0); start = old.run.start; dist = old.run.dist; clearWorld(); spawnD = dist + 50; tileD = Math.floor(dist / TL) * TL - TL; propD = propD.map(() => dist - 10); fill(); score = old.run.score; coins = old.run.coins; banked = old.run.banked || 0; runT = old.run.t; screen('pause'); hud(true); paint(1); }
+  cp.copy(aspect > 1.1 ? V.set(-.55, 1.35, 3.7) : V.set(.1, 1.4, 4.1));
+  for (const t of new Set([U.tPh.value, U.tPn.value, U.tLeaf?.value, ...[...SURF, FAC, VEH, FIG].flatMap(m => [m.map, m.roughnessMap])])) if (t?.image) { R.initTexture(t); await nap(); }
+  say('Tying the mundu', .95); await new Promise(r => setTimeout(r, 30)); if (save.gfx === 'auto' && !save.auto) await bench(); climb(rungs[quality] || 0); await fit(); frame(0); say('Run!', 1); await new Promise(r => setTimeout(r, 380)); $('load').classList.add('go'); setTimeout(() => $('load').remove(), 560); requestAnimationFrame(t => { prev = t; loop(t); });
 }
 const hot = window.claude?.hot; hot?.snapshot?.(() => (mode === 'run' || mode === 'pause') ? { run: { start, dist, score, coins, banked, t: runT } } : {}); hot?.ready ? hot.ready(boot) : boot(hot?.data ?? {});
-window.ottam = { climb, get rung() { return rung; },  protos, bench, flush() {}, get s() { return { mode, dist, score, coins, speed, objs, coinsL, picks, pl, pow, save, start }; }, move, jump, duck, grab, frame, reset, setHero, get hero() { return hero; }, get vasu() { return vasu; }, get gap() { return gap; }, trail, warp(d) { dist = d; }, crash, over, R, cam, post, setQuality, U, sun, fillL, hemi };
+window.ottam = { put(kind, x, d) { const m = take(kind, PICK); m.position.x = x; picks.push({ kind, m, x, y: 1.1, d }); }, climb, get rung() { return rung; },  protos, bench, flush() {}, get s() { return { mode, dist, score, coins, speed, objs, coinsL, picks, pl, pow, save, start }; }, move, jump, duck, grab, frame, reset, setHero, get hero() { return hero; }, get vasu() { return vasu; }, get gap() { return gap; }, trail, warp(d) { dist = d; }, crash, over, R, cam, post, setQuality, U, sun, fillL, hemi };
 }
