@@ -4,7 +4,7 @@ const texPix = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); texP
 const v1 = x => ({ value: x }), U = {
   bend: v1(new THREE.Vector2(0, -.0009)), tNorm: v1(null), tRefl: v1(texPix), uRes: v1(new THREE.Vector2(1, 1)), uT: v1(0), uDist: v1(0), uHi: v1(1), uRefl: v1(0), uClip: v1(-99),
   uWet: v1(0), uCaus: v1(0), uGlow: v1(1), uSky: v1(new THREE.Color()), uSun: v1(new THREE.Color()), uSunDir: v1(new THREE.Vector3(0, .4, -1)), uTaps: v1(12),
-  tPh: v1(null), tPn: v1(null), uAvg: v1(Array.from({ length: 16 }, () => new THREE.Vector4(1, 1, 1, 0))), uPh: v1(0), tLeaf: v1(texPix),
+  tPh: v1(null), tPn: v1(null), uAvg: v1(Array.from({ length: 24 }, () => new THREE.Vector4(1, 1, 1, 0))), uPh: v1(0), tLeaf: v1(texPix),
 };
 const bend = U.bend;
 
@@ -85,7 +85,7 @@ function surface(kind) {
     s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vO = position; vON = normal; vM = ' + (kind === 'VEHICLE' ? 'vec4(.6, 0., 0., aSkin);' : mapped ? 'vec4(.6, 0., aSkin, 0.);' : 'aMat; vT = aTex;'));
     const put = (a, b) => { if (!s.fragmentShader.includes(a)) console.warn('shader hook missing', a); s.fragmentShader = s.fragmentShader.replace(a, a + '\n' + b); };
     s.fragmentShader = `varying vec3 vW, vO, vON; varying vec4 vM; uniform sampler2D tNorm, tRefl; uniform vec2 uRes; uniform float uT, uDist, uHi, uRefl, uClip, uWet, uCaus, uGlow; uniform vec3 uSky;
-      ${mapped ? '' : 'varying vec3 vT; uniform mediump sampler2DArray tPh, tPn; uniform vec4 uAvg[16]; uniform float uPh; uniform mat3 normalMatrix;'}
+      ${mapped ? '' : 'varying vec3 vT; uniform mediump sampler2DArray tPh, tPn; uniform vec4 uAvg[24]; uniform float uPh; uniform mat3 normalMatrix;'}
       ${NOISE}\n` + s.fragmentShader.replace('void main() {', 'void main() { if (vW.y < uClip) discard; float puddle = 0., road = step(vM.w, -.5); vec2 wp = vec2(vW.x, vW.z - uDist);');
     put('#include <color_fragment>', `
       vec3 aN = abs(vON); vec2 tp = aN.y > aN.x && aN.y > aN.z ? vO.xz : aN.x > aN.z ? vO.zy : vO.xy; float far = smoothstep(70., 25., vViewPosition.z), rough0 = vM.x;
@@ -187,12 +187,12 @@ LEAF.onBeforeCompile = s => {
 const MAT = surface('PROP'), GMAT = surface('GROUND');
 
 /* ---------- sky and water ---------- */
-const skyM = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { top: v1(new THREE.Color()), bot: v1(new THREE.Color()), sc: v1(new THREE.Color()), asp: v1(1), t: U.uT, hz: v1(0), mir: v1(0) },
+const skyM = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { top: v1(new THREE.Color()), bot: v1(new THREE.Color()), sc: v1(new THREE.Color()), asp: v1(1), t: U.uT, hz: v1(0), mir: v1(0), at: v1(new THREE.Vector3(.42, .42, .3)) },
   vertexShader: 'varying vec2 v; void main(){ v = position.xy; gl_Position = vec4(position.xy, 1., 1.); }',
-  fragmentShader: `varying vec2 v; uniform vec3 top, bot, sc; uniform float asp, t, hz, mir; ${NOISE}
-    void main(){ float up = mir > .5 ? abs(v.y - hz) : max(0., v.y - hz); vec3 c = mix(bot, top, smoothstep(0., 1.05, up)); vec2 p = vec2((mir > .5 ? -v.x : v.x) * asp, up);
-      float d = distance(p, vec2(.42 * min(asp, 1.2), .42)); c += sc * (exp(-d * 5.) * .55 + exp(-d * 1.6) * .16); c += sc * vec3(1., .93, .78) * smoothstep(.105, .09, d) * 5.;
-      vec2 q = vec2(p.x * 1.6 + t * .012, up * 5.); float k = g_fbm(q + g_n(q * 1.7) * .5), a = smoothstep(.52, .72, k) * smoothstep(.05, .4, up), lit = smoothstep(.75, .45, g_fbm(q + vec2(.12, .16)));
+  fragmentShader: `varying vec2 v; uniform vec3 top, bot, sc, at; uniform float asp, t, hz, mir; ${NOISE}
+    void main(){ float up = mir > .5 ? abs(v.y - hz) : max(0., v.y - hz); vec3 c = mix(bot, top, smoothstep(0., .85, up)); vec2 p = vec2((mir > .5 ? -v.x : v.x) * asp, up);
+      float d = distance(p, vec2(at.x * min(asp, 1.2), at.y)); float clr = 1. - at.z; c += sc * (exp(-d * 5.) * .55 + exp(-d * 1.8) * .12) * (.35 + .65 * clr); c += sc * vec3(1., .93, .78) * smoothstep(.105, .09, d) * 5. * clr;
+      vec2 q = vec2(p.x * 1.6 + t * .012, up * 5.); float k = g_fbm(q + g_n(q * 1.7) * .5), a = smoothstep(.62 - at.z * .36, .82 - at.z * .3, k) * smoothstep(.05, .4, up), lit = smoothstep(.75, .45, g_fbm(q + vec2(.12, .16)));
       c = mix(c, mix(bot * .72 + top * .2, vec3(1.02) + sc * exp(-d * 2.5) * .7, .35 + .65 * lit), a * .85); gl_FragColor = vec4(c, 1.); }` });
 const waterM = new THREE.ShaderMaterial({ uniforms: { ...U, a: v1(new THREE.Color()), b: v1(new THREE.Color()), fogC: v1(new THREE.Color()) },
   vertexShader: 'uniform vec2 bend; varying vec3 w; varying float f; void main(){ vec4 mvPosition = modelViewMatrix * vec4(position, 1.); w = (modelMatrix * vec4(position, 1.)).xyz; f = -mvPosition.z;' + BEND_GLSL + '}',

@@ -46,4 +46,9 @@ c=np.asarray(T.convert('RGB'),float);layer('foliage',c*1.15,rough=.55,own=.55,si
 p=ph('thatch_roof_angled');g=lum(p[0])[...,None]/lum(p[0]).mean();layer('thatch',g**1.1*np.array([150,116,72.]),p[1],p[2],.6,512)
 r=op(A+'sandstone_cracks_2k_jpg/sandstone_cracks_diff_2k.jpg',1024);wr=ns(np.stack([X*30,Y*30,X*0],-1),1,12,3);cr=np.exp(-((np.mod(ns(np.stack([X*9,Y*14,X*0],-1),1,13,3)*7,1)-.5)/.09)**2);c=lum(r)[...,None]/lum(r).mean()*np.array([128,122,120.])*(.82+.3*wr-.28*cr)[...,None];layer('hide',c,nfromh(np.asarray(Image.fromarray(np.clip(lum(c),0,255).astype('uint8')).resize((512,512)),float),.06),.8,.0,512)
 m=op(A+'Metal009_2K-JPG/Metal009_2K_Color.jpg',1024);sc=.5*sm(.72,.84,ns(np.stack([X*14,Y*14,X*0],-1),1,21,4));c=np.full((1024,1024,3),205.)*(.94+.12*ns(np.stack([X*5,Y*9,X*0],-1),1,22,4)-.26*sc)[...,None];layer('paint',c,nfromh(np.asarray(Image.fromarray(np.clip(200-80*sc,0,255).astype('uint8')).resize((512,512)),float),.01),.30+.45*np.asarray(Image.fromarray((sc*255).astype('uint8')).resize((512,512)),float)/255 if 0 else np.clip(70+150*sc,0,255),.0,512)
+# 16 Varkala's cliff, 17 river rock, 18 dressed granite, 19 paving, 20 corrugated sheet, 21 forest floor
+layer('cliff',ph('cliff_side')[0]*1.05,ph('cliff_side')[1],ph('cliff_side')[2],.95,1024)
+layer('rock',*ph('rock_face_03'),.5,512);layer('granite',*ph('granite_wall'),.7,512);layer('paving',*ph('pavement_03'),.75,512)
+p=ph('box_profile_metal_sheet');layer('sheet',(lum(p[0])/lum(p[0]).mean()*190)[...,None]*np.ones(3),p[1],p[2]*.8,.0,512)
+layer('forest',*ph('forest_leaves_03'),.85,512)
 json.dump(L,open('layers.json','w'));print(len(L),'layers')

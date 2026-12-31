@@ -1,0 +1,3 @@
+// Pictures of each place just before its landmarks: node tour.js 0:120,1:120 1   (place:metres in, then quality)
+const [spots,q]=[process.argv[2].split(',').map(s=>s.split(':').map(Number)),+(process.argv[3]||1)];
+require('./lib')(400,700,async(p,S)=>{await require('./pre2')(p,q);for(const [z,at] of spots){const r=await p.evaluate(([z,at])=>{const o=ottam;o.reset(z);let g=0;while(o.s.dist-o.s.start<at&&g++<4000){o.s.pl.inv=9;o.s.pl.near=0;o.s.objs.forEach(k=>{if(k.d-o.s.dist<34){k.m.visible=false;k.d=-999}});sim(1,.04)}o.s.objs.forEach(k=>{k.m.visible=k.d-o.s.dist>34});o.s.pl.inv=0;draw();return [o.R.info.render.calls,o.R.info.render.triangles,o.s.mode].join(' ')},[z,at]);await p.screenshot({path:S+`tour${z}_${at}.png`});console.log(z,at,r)}})

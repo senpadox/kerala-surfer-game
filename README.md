@@ -1,10 +1,14 @@
 # kerala-surfer-game
 
-**Ottam (ഓട്ടം, "run")** is a 3D endless runner set in Kerala. You forgot to pay for your tea, and Vasu chettan is right behind you.
+**Ottam (ഓട്ടം, "run")** is a 3D endless runner set in Kerala. You forgot to pay for your tea, and Vasu chettan wants his money.
+
+The road runs through twelve real places, south to north: Kovalam, Thiruvananthapuram, Varkala, Alappuzha, Fort Kochi, Munnar, Athirappilly, Thrissur, Palakkad, Kozhikode, Wayanad and Bekal. Each has its own landmarks, houses, shops, weather, light and sounds. The landmarks are simplified models and the shop names are made up.
+
+Vasu chettan chases hard at the start, then drops out of sight. Clip something and he comes charging back. Trip again while he is on your heels and you are caught.
 
 ## [▶ Play in your browser](https://sabuchristiano-web.github.io/kerala-surfer-game/)
 
-Works on phones and computers. The first load is about 10 MB. If it feels slow, tap **Graphics** and choose **Fast**.
+Works on phones and computers. The first load is about 12 MB. If it feels slow, tap **Graphics** and choose **Fast**.
 
 ## Run it on your own computer
 
@@ -31,13 +35,16 @@ then go to http://localhost:8000. It needs the internet for the Three.js library
 |---|---|
 | `index.html` | Page, menus and styles |
 | `game.js` | Rules, controls, the chase, camera and menus |
-| `models.js` | Places, vehicles, buildings, trees and characters' names and prices |
+| `places.js` | The twelve places: position on the map, sky, weather, sounds, what lines the road, and the ground |
+| `buildings.js` | Houses, shops and landmarks |
+| `weather.js` | Rain, birds and temple fireworks |
+| `models.js` | Trees, vehicles, street furniture and characters' names and prices |
 | `gfx.js` | Materials, water, shadows, mist and glow |
 | `humans.js`, `moves.js`, `people/` | Characters and their parkour moves |
-| `figures.js`, `vehicles.js`, `photos.js` | Roadside people and animals, buses and autos, photo textures |
+| `figures.js`, `vehicles.js`, `photos.js`, `facades.js` | Roadside people and animals, buses and autos, photo textures, and painted doors, windows, signs and shop interiors |
 | `audio.js` | Music and sounds, all synthesised |
 
-`moves.js`, `figures.js`, `vehicles.js`, `photos.js` and `people/` are generated. Don't edit them by hand: change the scripts in `tools/` and rebuild.
+`moves.js`, `figures.js`, `vehicles.js`, `photos.js`, `facades.js` and `people/` are generated. Don't edit them by hand: change the scripts in `tools/` and rebuild.
 
 ## Rebuild the characters and textures
 
@@ -52,11 +59,12 @@ python3 wardrobe.py unni    # people/unni.js (or several names: unni,ammu)
 python3 crowd_main.py       # figures.js
 python3 vehicles.py         # vehicles.js: bus shape in vehicle_bus.py, auto in vehicle_auto.py
 python3 tex_main.py && python3 leaf.py && python3 pack.py   # photos.js
+python3 facades.py          # facades.js
 ```
 
 ## Tests
 
-These need Node and Playwright. `node tests/bot.js` plays by itself and checks that the chaser stays behind you.
+These need Node and Playwright. `node tests/bot.js` plays by itself and checks that the chaser follows your path. `node tests/chase.js` checks when he appears and drops back, and `node tests/tour.js 1:84,6:146` takes pictures of a place (number from 0, metres in).
 
 ## Credits
 

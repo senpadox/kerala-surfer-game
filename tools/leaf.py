@@ -64,6 +64,12 @@ AT.paste(frond(320,1024),(0,0));AT.paste(frond(256,1024,True),(320,0));AT.paste(
 for k,(f,xy) in enumerate((('16_BA.png',(832,0)),)):AT.paste(Image.open(N+'ezt/'+f).convert('RGBA').resize((512,512),Image.LANCZOS),xy)
 AT.paste(fernspray(512),(1344,0));AT.paste(mangospray(512),(832,512));AT.paste(realtuft(384,256,0),(1344,512));AT.paste(realtuft(384,256,1),(1344,768))
 for i in range(2):q=BLOOM[0];z=180/max(q.size);q=q.resize((int(q.width*z),int(q.height*z)),Image.LANCZOS);AT.paste(q,(1862+(180-q.width)//2,6+i*200+(180-q.height)//2))
+# palmyra: one round fan of stiff blades
+fn=Image.new('RGBA',(186*4,186*4),(60,90,40,0));d=ImageDraw.Draw(fn);C=186*2
+for i in range(46):
+    an=np.radians(-128+256*i/45-90);ln=186*1.96*(.93+.07*np.cos(np.radians(-128+256*i/45)*.8));c=pick(.25+.4*rg.rand())*(.62 if i%2 else .92);w_=.052
+    p0=(C,C);p1=(C+ln*.74*np.cos(an-w_),C+ln*.74*np.sin(an-w_));p2=(C+ln*np.cos(an),C+ln*np.sin(an));p3=(C+ln*.74*np.cos(an+w_),C+ln*.74*np.sin(an+w_));d.polygon([p0,p1,p2,p3],fill=tuple(int(v) for v in np.clip(c,0,255))+(255,));d.line([p0,p2],fill=tuple(int(v) for v in np.clip(c*1.3+10,0,255))+(255,),width=3)
+AT.paste(fn.resize((186,186),Image.LANCZOS),(1859,210))
 # a cluster of broad leaves for hedges and tea
 cl=Image.new('RGBA',(320,512),(50,80,28,0));sp=mangospray(512);s2=Image.open(N+'ezt/16_BA.png').convert('RGBA')
 for k in range(30):

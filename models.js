@@ -107,7 +107,7 @@ function frond(len, wid, droop, up, zig = true) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); return g;
 }
 // where each cut-out sits in the leaf photo sheet: x, y, width, height
-const CELL = Object.fromEntries(Object.entries({ frond: [0, 0, 320, 1024], dead: [320, 0, 256, 1024], banana: [576, 0, 256, 1024], ash: [832, 0, 512, 512], gulmohar: [1344, 0, 512, 512], mango: [832, 512, 512, 512], bloom: [1862, 6, 180, 180], grass: [1346, 514, 380, 252], dry: [1346, 770, 380, 252], hedge: [1732, 516, 312, 504] }).map(([k, [x, y, w, h]]) => [k, [x / 2048, y / 1024, w / 2048, h / 1024]]));
+const CELL = Object.fromEntries(Object.entries({ frond: [0, 0, 320, 1024], dead: [320, 0, 256, 1024], banana: [576, 0, 256, 1024], ash: [832, 0, 512, 512], gulmohar: [1344, 0, 512, 512], mango: [832, 512, 512, 512], bloom: [1862, 6, 180, 180], fan: [1860, 211, 184, 184], grass: [1346, 514, 380, 252], dry: [1346, 770, 380, 252], hedge: [1732, 516, 312, 504] }).map(([k, [x, y, w, h]]) => [k, [x / 2048, y / 1024, w / 2048, h / 1024]]));
 const seeded = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 class Leaves {
   constructor(seed = 1) { this.p = []; this.n = []; this.u = []; this.c = []; this.s = []; this.i = []; this.r = seeded(seed); }
@@ -205,7 +205,6 @@ function elephant(b, fancy) {
 
 /* ---------- roadside ---------- */
 const TILE = [0x9c3a22, 0xd0623a], WALL = [0xd9cfb8, 0xfff8e6], WOOD = 0x6b3d22;
-function windowRow(b, xs, y, z, w, h, col, frame) { xs.forEach(x => b.box(w + .16, h + .16, .06, frame, x, y, z).box(w, h, .1, col, x, y, z)); }
 
 const PROPS = {
   palm1: () => plant(11, (b, L) => palmInto(b, L, 8.2, 1.6)), palm2: () => plant(22, (b, L) => palmInto(b, L, 10.4, -1.9)), palm3: () => plant(33, (b, L) => palmInto(b, L, 6.3, 1.1)), palm4: () => plant(44, (b, L) => palmInto(b, L, 9.2, 3)),
@@ -214,32 +213,6 @@ const PROPS = {
   bush: () => plant(77, (b, L) => { bushInto(b, L, 0, 0, 1.25); bushInto(b, L, 1.25, .7, .9, 0xffb400); bushInto(b, L, -1, .5, .75, 0xffffff); }),
   mango: () => plant(88, (b, L) => treeInto(b, L, { h: 7.6, spread: 3.6, cards: 300, size: 1.75, cell: 'mango', tint: [.80, .88, .72] })), rain: () => plant(99, (b, L) => treeInto(b, L, { h: 9.5, spread: 5.2, crown: .5, cards: 360, size: 2.1, r: .36, cell: 'gulmohar', tint: [.50, .60, .42] })),
   pole: () => make(b => { b.cyl(.09, .13, 7, 0xb9b4a8, 0, 3.5, 0, 0, 0, 0, 7).box(1.7, .1, .1, 0x77736a, 0, 6.5, 0).box(1.2, .1, .1, 0x77736a, 0, 6, 0); for (const x of [-.75, 0, .75]) b.cyl(.05, .07, .2, 0xffffff, x, 6.64, 0, 0, 0, 0, 6).box(.03, .03, 26, 0x2b2b2b, x, 6.7, 0); }),
-  chaya: () => { // the tea shop
-    const g = make(b => {
-      b.box(5, .3, 3.4, 0xa35a3c, 0, .15, 0).box(5, 2.6, .15, [0x2f8d86, 0x62c4b6], 0, 1.5, -1.6).box(.15, 2.6, 3.2, [0x2f8d86, 0x62c4b6], -2.45, 1.5, 0).box(.15, 2.6, 3.2, [0x2f8d86, 0x62c4b6], 2.45, 1.5, 0);
-      b.gable(6, 1.5, 4.4, TILE, 0, 2.75, 0, Math.PI / 2);
-      b.box(3.1, 1, .7, [0x7c431f, 0xa9622f], -.7, .8, 1.1).box(3.3, .1, .9, 0xf2d9a0, -.7, 1.34, 1.1);
-      b.cyl(.24, .24, .5, 0xd8dce0, -1.7, 1.65, 1).cyl(.27, .27, .06, 0x9aa0a6, -1.7, 1.92, 1).cyl(.03, .03, .2, 0xc58b2c, -1.7, 1.55, 1.28, 1.57);
-      for (let i = 0; i < 5; i++) b.cyl(.07, .05, .17, 0xb5672c, -.9 + i * .22, 1.47, 1.25, 0, 0, 0, 7).cyl(.071, .068, .05, 0xf3d6a8, -.9 + i * .22, 1.56, 1.25, 0, 0, 0, 7);
-      for (let i = 0; i < 3; i++) b.cyl(.16, .16, .34, 0xbfe6ee, .28 + i * .36, 1.56, .95, 0, 0, 0, 9).sph(.13, [0xe8a13a, 0xc96f22, 0xf3cf52][i], .28 + i * .36, 1.52, .95).cyl(.17, .17, .06, 0xd3202a, .28 + i * .36, 1.75, .95, 0, 0, 0, 9);
-      for (let k = 0; k < 3; k++) for (let i = 0; i < 14; i++) { const a = i * 1.3, y = 2.65 - i * .06; b.sph(.09, k == 1 ? 0xc6402f : 0xf6c62a, 1.1 + k * .5 + Math.cos(a) * .14, y, 1.75 + Math.sin(a) * .14, .7, 1.5, .7, 5); }
-      b.box(1.7, .08, .4, 0x8a5128, 1.4, .55, 2.5).box(.1, .5, .35, 0x6b3d22, .7, .28, 2.5).box(.1, .5, .35, 0x6b3d22, 2.1, .28, 2.5);
-    });
-    return group(g, put3(sign(3.6, .85, ['ചായക്കട'], '#c8141b', '#ffe04a', '#ffe04a'), 0, 2.72, 3.08));
-  },
-  house: () => make(b => { // nalukettu house with a tiled roof
-    b.box(6.4, .5, 5.4, 0xa8583a, 0, .25, 0).box(5, 2.6, 4, WALL, 0, 1.8, -.3);
-    b.gable(6.4, 1.7, 7, TILE, 0, 3, 0, Math.PI / 2).gable(2.4, 1.3, 3, TILE, 0, 3.1, 2, 0);
-    for (const x of [-2.6, -1, 1, 2.6]) b.cyl(.1, .13, 2.5, WOOD, x, 1.75, 2.3, 0, 0, 0, 8);
-    b.box(1, 2, .1, WOOD, 0, 1.5, 1.75).box(.45, 1.8, .14, 0x8a5128, 0, 1.5, 1.76); windowRow(b, [-1.7, 1.7], 1.9, 1.74, .8, .9, 0x2a4c50, WOOD);
-    b.box(6.6, .12, 1.4, [0xb44b2c, 0xc85a36], 0, 2.95, 2.5, .22);
-    b.cyl(.3, .24, .5, 0xb05a36, 1.4, .75, 2.5).sph(.35, 0x3f9a3a, 1.4, 1.2, 2.5, 1, 1.1, 1, 8);
-  }),
-  light: () => make(b => { // Kovalam's red and white lighthouse
-    b.sph(6, [0x6b4a36, 0x8f6a4b], 0, -.8, 0, 1.2, .6, 1, 10);
-    for (let i = 0; i < 7; i++) b.cyl(1.25 - i * .09, 1.34 - i * .09, 2, i % 2 ? 0xfff8ee : 0xd8232a, 0, 3.4 + i * 2, 0, 0, 0, 0, 16);
-    b.cyl(1.2, 1, .3, 0xfff8ee, 0, 16.6, 0).cyl(.55, .55, 1.3, 0xffe27a, 0, 17.4, 0).add(new THREE.SphereGeometry(.75, 12, 6, 0, 6.3, 0, 1.6), 0xd8232a, 0, 18, 0);
-  }),
   parasol: () => make(b => {
     for (const [x, z, c] of [[0, 0, 0xffc21f], [2.4, 2.2, 0xef3e4a]]) { b.cyl(.05, .05, 2.3, 0xffffff, x, 1.1, z, 0, 0, 0, 6); for (let i = 0; i < 8; i++) b.add(new THREE.ConeGeometry(1.5, .65, 2, 1, true, i * Math.PI / 4, Math.PI / 4), i % 2 ? c : 0xffffff, x, 2.4, z); b.box(.7, .1, 1.7, 0x1e88a8, x + 1, .4, z, -.12).box(.7, .1, .8, 0x1e88a8, x + 1, .7, z - 1, .8); }
   }),
@@ -263,15 +236,6 @@ const PROPS = {
     for (let i = 0; i < 7; i++) { const s = i % 2 ? 1 : -1; b.cyl(.025, .04, 2, 0xc79352, s * .95, .75, -4.6 + i * 1.7, .3, 0, s * .8, 6).sph(.12, 0xc79352, s * 1.62, .12, -4.4 + i * 1.7, .5, 1.6, .2, 8); }
   })),
   paddy: () => plant(133, (b, L) => { b.box(9, .3, 9, 0x6b8f2b, 0, -.05, 0); const R = L.r; for (let i = 0; i < 230; i++) { const k = .85 + R() * .5; L.card(V3(-4.4 + (i % 20) * .46 + R() * .2, .08, -4.4 + (i / 20 | 0) * .78 + R() * .25), .75, .72, R() * TAU, 0, 'grass', [k * 1.05, k * 1.15, k * .7], null, .5, 0, true); } }),
-  colony: () => PROPS._colony(0xf2b632, 0x2d7d6b), colony2: () => PROPS._colony(0xe5674f, 0x274b7a), colony3: () => PROPS._colony(0x5db7c4, 0x8a2f3c),
-  _colony: (c, sh) => make(b => { // Fort Kochi street house
-    const col = [new THREE.Color(c).multiplyScalar(.75).getHex(), c];
-    b.box(6, 5.4, 6, col, 0, 2.7, 0).gable(6.8, 1.9, 6.8, TILE, 0, 5.4, 0, Math.PI / 2).box(6.3, .2, 6.3, 0xffffff, 0, 5.35, 0).box(6.2, .16, 6.2, 0xffffff, 0, 2.8, 0);
-    for (const z of [3.02]) { windowRow(b, [-1.9, 0, 1.9], 4.1, z, .9, 1.4, sh, 0xffffff); windowRow(b, [-1.9, 1.9], 1.5, z, .95, 1.5, sh, 0xffffff); b.box(1.3, 2.3, .1, 0xffffff, 0, 1.15, z).box(1.05, 2.1, .14, WOOD, 0, 1.05, z); }
-    for (const s of [-1, 1]) for (const z of [-1.8, 0, 1.8]) for (const y of [1.5, 4.1]) b.box(.08, 1.6, 1.05, 0xffffff, s * 3.01, y, z).box(.12, 1.4, .85, sh, s * 3.01, y, z);
-    b.box(4.6, .12, 1, 0xffffff, 0, 3, 3.5); for (let i = 0; i < 12; i++) b.box(.07, .7, .07, 0xffffff, -2.2 + i * .4, 3.35, 3.95); b.box(4.6, .1, .1, WOOD, 0, 3.72, 3.95);
-    b.sph(.35, 0xe0307c, -1.8, 3.3, 3.9, 1.6, 1, .8, 8).sph(.35, 0xe0307c, 1.2, 3.2, 4, 1.4, .8, .8, 8);
-  }),
   net: () => group(folk(['fisher', 1, .92, .3, 1.2], ['man', .2, .92, -.7, 2.2]), make(b => { // Chinese fishing net
     const w = 0x7a5230, r = 0xf3ead2;
     b.box(4, .25, 3, 0x8a6440, 0, .8, 0); for (const [x, z] of [[-1.7, -1.2], [1.7, -1.2], [-1.7, 1.2], [1.7, 1.2]]) b.cyl(.12, .12, 3, w, x, -.4, z, 0, 0, 0, 6);
@@ -282,32 +246,13 @@ const PROPS = {
     for (let i = -4; i <= 4; i++) for (let k = -4; k < 4; k++) { const u = i / 4, v0 = k / 4, v1 = (k + 1) / 4, y0 = sag(u, v0), y1 = sag(u, v1), l = Math.hypot(.85, y1 - y0), a = Math.atan2(y1 - y0, .85); b.box(.03, .03, l, r, ax + u * 3.4, (y0 + y1) / 2, (v0 + v1) * 1.7, -a); b.box(l, .03, .03, r, ax + (v0 + v1) * 1.7, (y0 + y1) / 2, u * 3.4, 0, 0, a); }
     for (let i = 0; i < 3; i++) b.sph(.35, 0x77706a, 2.2 + i * .5, 1.6 - i * .2, 0, 1, 1, 1, 7);
   })),
-  church: () => make(b => {
-    const c = [0xe4dcc8, 0xffffff]; b.skin = [PH.plaster, 3.2, 0];
-    b.box(6, 6, 9, c, 0, 3, -4).gable(6.6, 2.4, 9.4, TILE, 0, 6, -4).box(4, 9, .8, c, 0, 4.5, .6).gable(4, 1.6, .8, 0xfff6de, 0, 9, .6);
-    for (const s of [-1, 1]) { b.box(1.8, 10, 1.8, c, s * 2.9, 5, .4).pyr(1.9, 3, [0xb03a2a, 0xd8654a], s * 2.9, 11.5, .4).box(.1, 1, .1, 0xf3c72e, s * 2.9, 13.4, .4).box(.5, .1, .1, 0xf3c72e, s * 2.9, 13.6, .4); windowRow(b, [s * 2.9], 7.6, 1.32, .7, 1.4, 0x35607a, 0xe8b93a); }
-    b.cyl(.9, .9, .12, 0x35607a, 0, 6.6, 1.02, 1.57).tor(.92, .09, 0xe8b93a, 0, 6.6, 1.06).box(1.5, 2.8, .1, WOOD, 0, 1.4, 1.02);
-  }),
   tea: () => folk(['picker', -.6, 0, 0, .3], ['picker2', 1.3, .05, 1.3, 2.3]),
   silver: () => plant(111, (b, L) => treeInto(b, L, { h: 10.5, spread: 1.9, crown: .62, cards: 260, size: 1.5, r: .19, tint: [.78, .92, .8] })),
-  cottage: () => make(b => { b.box(5, 2.6, 4, [0xc9d3c2, 0xf7fbef], 0, 1.3, 0).gable(5, 2.6, 6, [0x2c5a49, 0x3f8a6b], 0, 2.6, 0, Math.PI / 2).box(.8, 2.2, .8, 0x9a5a42, 1.5, 4.6, -.5); windowRow(b, [-1.4, 1.4], 1.5, 2.02, .9, 1, 0xffd98a, 0x7a4a2c); b.box(.9, 1.9, .1, 0x7a4a2c, 0, .95, 2.02); }),
   pooram: () => group(folk(...[0, 1].flatMap(i => [['mahout', 0, 2.36, .15 - i * 4.3, 0, .95], ['devotee', 0, 2.86, -.62 - i * 4.3, 0, .9], ['man', 1.35, 0, 1.2 - i * 4.3, .4]])), make(b => { // elephants with umbrellas
     for (let i = 0; i < 2; i++) b.at(0, 0, i * -4.3, 0, 1, () => { elephant(b, true); umbrella(b, .32, 5.9, -.62, [0xd3202a, 0x1f9e58][i], 1.05); });
   })),
-  temple: () => make(b => { // Kerala temple with stepped roofs
-    b.box(8.6, .7, 8.6, [0x5c5650, 0x8d857a], 0, .35, 0).box(6.6, 2.6, 6.6, [0x8a4a26, 0xc9803f], 0, 2, 0);
-    for (let i = -3; i <= 3; i++) for (const z of [3.34]) b.box(.12, 2.5, .08, 0x5c2f18, i, 2, z).box(.12, 2.5, .08, 0x5c2f18, i, 2, -z);
-    b.pyr(9.4, 2.3, [0x8a3a22, 0xc7603a], 0, 4.4, 0, 4.4).box(4.2, 1.5, 4.2, [0x8a4a26, 0xd99a4a], 0, 6.1, 0).pyr(6, 2.8, [0x9a6a1c, 0xe5b23c], 0, 8.1, 0, .3);
-    b.sph(.32, 0xffd94a, 0, 9.7, 0).cyl(.03, .18, 1, 0xffd94a, 0, 10.3, 0, 0, 0, 0, 8).box(1.3, 2.1, .1, 0xe5b23c, 0, 1.8, 3.38).box(1, 1.9, .14, 0x4a2412, 0, 1.7, 3.38);
-    for (let i = 0; i < 9; i++) b.sph(.1, 0xffb01f, -3 + i * .75, 3.15, 3.5, 1, 1, 1, 6);
-    b.cyl(.09, .09, 12, 0xe5b23c, 5.2, 6, 3.4, 0, 0, 0, 8).box(.1, .8, 1.2, 0xd3202a, 5.2, 11.4, 4);
-  }),
   lamp: () => make(b => { b.cyl(.55, .7, .25, 0xc58b2c, 0, .12, 0); for (let i = 0; i < 5; i++) { b.cyl(.09, .09, .6, 0xe5b23c, 0, .5 + i * .6, 0, 0, 0, 0, 8).cyl(.6 - i * .08, .35 - i * .05, .12, 0xe5b23c, 0, .8 + i * .6, 0); for (let k = 0; k < 6; k++) { const a = k * 1.05; b.sph(.07, 0xffa220, Math.cos(a) * (.55 - i * .08), .95 + i * .6, Math.sin(a) * (.55 - i * .08), .8, 1.7, .8, 5); } } b.cyl(0, .13, .6, 0xe5b23c, 0, 3.7, 0); }),
   crowd: () => folk(['manUp', -.9, 0, .1, .3], ['lady', -.1, 0, 0, -.2], ['devotee', .8, 0, .2, .1, 1.02], ['ladyUp', -.5, 0, 1.0, .2, .97], ['drummer', .45, 0, 1.15, -.3], ['lady2', 1.45, 0, 1.05, -.5, .98]),
-  fort: () => make(b => { // laterite wall of Bekal
-    const c = [0x6e2f1e, 0xb5593a]; b.box(3, 4, 14, c, 0, 2, 0); for (let i = 0; i < 6; i++) b.box(3, .9, 1.4, c, 0, 4.4, -5.8 + i * 2.35); for (let y = 0; y < 5; y++) b.box(3.06, .05, 14, 0x5a2416, 0, .5 + y * .8, 0);
-  }),
-  bastion: () => make(b => { const c = [0x6e2f1e, 0xc0643f]; b.cyl(3.6, 4.4, 6, c, 0, 3, 0, 0, 0, 0, 20).cyl(3.9, 3.7, .4, 0xd07a50, 0, 6, 0, 0, 0, 0, 20); for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; b.box(1.2, 1.1, .7, c, Math.sin(a) * 3.5, 6.7, Math.cos(a) * 3.5, 0, a); } for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + .3; b.box(.7, 1.1, .3, 0x2e120c, Math.sin(a) * 3.95, 3.4, Math.cos(a) * 3.95, 0, a); } }),
   board: () => PROPS._board(['അടിപൊളി!'], '#ffd21a', '#b30f1a'), board2: () => PROPS._board(['ദൈവത്തിന്റെ', 'സ്വന്തം നാട്'], '#0c7a4a', '#ffffff'), board3: () => PROPS._board(['ചൂട് ചായ', '₹10'], '#c8141b', '#ffe45c'),
   _board: (t, bg, fg) => group(make(b => b.cyl(.1, .1, 5, 0x6a6a6a, -1.6, 2.5, -.1).cyl(.1, .1, 5, 0x6a6a6a, 1.6, 2.5, -.1).box(4.7, 2.5, .12, 0x4a4a4a, 0, 4.6, -.08)), put3(sign(4.5, 2.3, t, bg, fg, fg), 0, 4.6, 0)),
 };
@@ -384,35 +329,3 @@ const CHARS = [
   { id: 'ashan', hat: 0.6, name: 'Kathakali Ashan', ml: 'കഥകളി ആശാൻ', from: 'Left the stage mid-show, Cheruthuruthy', price: 1500 },
 ];
 
-/* ---------- places, south to north ---------- */
-const ZONES = [
-  { id: 'kovalam', mist: 0.35, glow: 0.8, wet: 0, caus: 1, name: 'Kovalam', ml: 'കോവളം', at: [76.98, 8.4], note: 'Lighthouse beach', sky: [0x2e9fe0, 0xffe9b8], sun: 0xfff1cf, ground: 0x6fb63c, side: 0xecd196, left: 'sea', water: [0x1696b8, 0x5fd6d2], hills: [0x9cc9c6, 0x5fa58c, 0x2f7d57], hh: .35, near: ['parasol', 'palm1', 'boat', 'palm4', 'bush', 'palm2', 'board3'], far: ['palmPair', 'house', 'palm2', 'light', 'palm3', 'chaya'], low: ['crates', 'barricade'] },
-  { id: 'alappuzha', mist: 0.75, glow: 0.8, wet: 0, caus: 1.3, name: 'Alappuzha', ml: 'ആലപ്പുഴ', at: [76.33, 9.49], note: 'Backwaters and snake boats', sky: [0x42b4d8, 0xe9f7d2], sun: 0xfff4d6, ground: 0x59ad38, side: 0x5fb03a, left: 'water', right: 'water', water: [0x1f7f78, 0x74c79a], hills: [0x9fd0b0, 0x5cab70, 0x23723e], hh: .3, near: ['palm1', 'banana', 'palm4', 'bush', 'palm2', 'palm3'], far: ['houseboat', 'paddy', 'snakeboat', 'houseboat', 'palmPair'], low: ['crates', 'pothole', 'cow'] },
-  { id: 'kochi', mist: 0.8, glow: 1, wet: 0, caus: 1, name: 'Fort Kochi', ml: 'ഫോർട്ട് കൊച്ചി', at: [76.24, 9.965], note: 'Chinese nets and old streets', sky: [0x4f86d6, 0xffd9a6], sun: 0xffe2b0, ground: 0x7fae4a, side: 0xc9b28e, left: 'sea', water: [0x2b6f96, 0x86bcc4], hills: [0xc0b6c4, 0x8c94a8, 0x4a7a62], hh: .3, near: ['pole', 'bush', 'rain', 'board', 'palm3', 'mango'], far: ['colony', 'net', 'colony2', 'church', 'colony3', 'net'], low: ['barricade', 'pothole', 'cow'] },
-  { id: 'munnar', mist: 1.9, glow: 1, wet: 1, caus: 0, name: 'Munnar', ml: 'മൂന്നാർ', at: [77.06, 10.09], note: 'Tea hills in the mist', sky: [0x7fb9cf, 0xe8f3ea], sun: 0xf2f7e0, ground: 0x3f8f35, side: 0x7a9a45, left: 'tea', right: 'tea', water: [0x5a9a8a, 0xa0d0b8], hills: [0xa4c6cc, 0x5f9c8a, 0x2f7a48], hh: 1.55, near: ['tea', 'bush', 'silver', 'board2', 'pole'], far: ['silver', 'tea', 'cottage', 'silver', 'tea'], low: ['crates', 'cow'] },
-  { id: 'thrissur', mist: 1.0, glow: 1.7, wet: 0.45, caus: 0, name: 'Thrissur', ml: 'തൃശ്ശൂർ', at: [76.21, 10.53], note: 'Pooram season', sky: [0xe0633f, 0xffd98a], sun: 0xffd08a, ground: 0xb56a3c, side: 0xc98a52, water: [0x8a6a4a, 0xc0a070], hills: [0xe0a890, 0xb0705c, 0x5a6a3a], hh: .55, near: ['lamp', 'crowd', 'pooram', 'mango', 'crowd', 'palm1', 'board'], far: ['temple', 'palmPair', 'pooram', 'house', 'chaya'], low: ['barricade', 'cow'], eleph: 1 },
-  { id: 'bekal', mist: 0.9, glow: 1.8, wet: 0, caus: 1, name: 'Bekal', ml: 'ബേക്കൽ', at: [75.03, 12.39], note: 'Laterite fort at sunset', sky: [0x6a4a9c, 0xff9a5a], sun: 0xffb27a, ground: 0x7a9a3a, side: 0xb8623a, left: 'sea', water: [0x7a4a7a, 0xffab72], hills: [0xc9839c, 0x8a5a8a, 0x4a4a5a], hh: .4, near: ['bush', 'palm1', 'boat', 'palm4', 'rain', 'board2'], far: ['bastion', 'fort', 'palmPair', 'fort', 'palm2'], low: ['pothole', 'barricade'] },
-];
-const TL = 40; // road tile length
-function roadTile(z) {
-  const L = new Leaves(z.name.length * 7), R = L.r, grassy = [0x6fb63c, 0x59ad38, 0x7fae4a, 0x3f8f35, 0x7a9a3a].includes(z.ground);
-  const road = make(b => {
-    const L = TL + .05;
-    b.box(7.4, .2, L, 0x55525a, 0, -.1, 0);
-    for (const x of [-1.1, 1.1]) for (let i = 0; i < 8; i++) b.box(.12, .02, 2.4, 0xf2ead8, x, .01, -TL / 2 + 2.5 + i * 5);
-    for (const s of [-1, 1]) b.box(.14, .02, L, 0xffcf2b, s * 3.5, .01, 0).box(1.6, .24, L, z.side === 0xc9b28e ? 0xb7a48a : 0xb4552f, s * 4.5, -.1, 0);
-    for (const s of [-1, 1]) {
-      const kind = s < 0 ? z.left : z.right;
-      if (kind === 'sea') b.box(9, .3, L, z.side, s * 9.5, -.18, 0).box(6, .3, L, z.side, s * 16.6, -.55, 0, 0, 0, -s * .13).box(1, .06, L, 0xffffff, s * 18.2, -.62, 0);
-      else if (kind === 'water') { b.box(4, .9, L, [0x7a4a2c, z.ground], s * 7.2, -.46, 0); for (let i = 0; i < 20; i++) b.box(.4, .7, 1.8, i % 2 ? 0x8d857a : 0x746c62, s * 9.2, -.5, -TL / 2 + 1 + i * 2); }
-      else if (kind === 'tea') { b.box(1.4, .5, L, z.ground, s * 5.9, -.1, 0); for (let i = 0; i < 13; i++) { const x = 7.2 + i * 1.9, y = Math.pow(i, 1.35) * .5; b.box(2.4, y + 2, L, 0x6b7a35, s * (x + .3), y / 2 - 1.1, 0); for (let k = 0; k < 8; k++) b.sph(1, [0x256b2a, k % 3 ? 0x7cc142 : 0x93cf4c], s * x, y + .1, -TL / 2 + 2.5 + k * 5, .78, .72, 2.55, 8); } }
-      else b.box(60, .3, L, z.ground, s * 35.2, -.17, 0).box(4, .34, L, z.side, s * 7, -.17, 0);
-    }
-  });
-  for (const s of [-1, 1]) {
-    const kind = s < 0 ? z.left : z.right, sandy = kind === 'sea', y0 = kind === 'water' ? -.01 : kind === 'tea' ? .15 : .02;
-    for (let i = 0, n = !grassy ? 26 : sandy ? 34 : 120; i < n; i++) { const x = 5.35 + Math.pow(R(), 1.5) * (kind === 'water' ? 3.6 : kind === 'tea' ? 1.1 : 7), h = .28 + R() * .42, yaw = R() * TAU, k = .55 + R() * .4, at = V3(s * x, y0, -TL / 2 + R() * TL), dry = sandy || !grassy || R() < .12; for (const q of [0, 1.57]) L.card(at, h * 1.9, h, yaw + q, 0, dry ? 'dry' : 'grass', dry ? [k * .9, k * .82, k * .8] : [k, k, k], null, .35, 0, true); }
-    if (kind === 'tea') for (let i = 0; i < 6; i++) { const x = 7.2 + i * 1.9, y = Math.pow(i, 1.35) * .5; for (let k = 0; k < 46; k++) { const a = (R() - .5) * 2.2, q = .6 + .5 * R(), c = V3(s * (x + Math.sin(a) * .74), y + .1 + Math.cos(a) * .60, -TL / 2 + R() * TL); L.card(c, .78, .78, R() * TAU, -.9 + R() * .8, 'hedge', [q * .95, q * 1.08, q * .75], V3(s * x, y - .6, c.z), .12, R() * 3); } }
-  }
-  const g = new THREE.Group(); g.add(road, L.mesh()); return g;
-}

@@ -6,7 +6,12 @@ const LANE = 2.2, ZL = 600, NZ = ZONES.length;
 /* ---------- saved progress ---------- */
 const KEY = 'ottam-v1';
 let save = { coins: 0, best: 0, owned: ['unni', 'ammu'], who: 'unni', reach: 0, from: 0, boards: 2, level: 0, prog: [0, 0, 0], mute: false, seen: false, gfx: 'auto' };
-try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}
+try {
+  const old = JSON.parse(localStorage.getItem(KEY) || '{}'); Object.assign(save, old);
+  if (!old.route && old.reach !== undefined) { // the route grew from six places to twelve: keep everything already unlocked
+    const was = ['kovalam', 'alappuzha', 'kochi', 'munnar', 'thrissur', 'bekal'], now = i => Math.max(0, ZONES.findIndex(z => z.id === was[i])); save.reach = now(old.reach); save.from = now(old.from || 0); }
+} catch {}
+save.route = 12;
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 
 /* ---------- goals ---------- */
@@ -88,8 +93,8 @@ const glow = new THREE.Mesh(new THREE.SphereGeometry(1.25, 18, 12), new THREE.Me
 
 function clearWorld() { objs.forEach(o => drop(o.m)); picks.forEach(o => drop(o.m)); tiles.forEach(o => drop(o.m)); props.forEach(o => drop(o.m)); objs = []; picks = []; tiles = []; props = []; coinsL = []; }
 function reset(from) {
-  clearWorld(); start = dist = from * ZL; Object.assign(pl, { x: 0, y: 0, vy: 0, lane: 0, from: 0, slide: 0, ground: true, near: 3, inv: 0, chain: 0, lean: 0 }); for (const k in pow) pow[k] = 0;
-  score = coins = runT = 0; bill = 50; speed = 17; spawnD = dist + 48; tileD = dist - TL; propD = [dist - 12, dist - 6, dist - 20, dist - 14]; propI = propI.map((_, i) => i * 2 + (rnd(3) | 0)); banked = 0; powD = dist + 150; zone = -1; paint(1);
+  clearWorld(); start = dist = from * ZL; Object.assign(pl, { x: 0, y: 0, vy: 0, lane: 0, from: 0, slide: 0, ground: true, near: 3.6, inv: 0, chain: 0, lean: 0 }); for (const k in pow) pow[k] = 0;
+  score = coins = runT = 0; bill = 50; speed = 17; spawnD = dist + 48; tileD = dist - TL; propD = [dist - 12, dist - 6, dist - 20, dist - 14]; propI = propI.map((_, i) => i + (rnd(3) | 0)); marks = []; markZ = Math.floor(dist / ZL) * ZL; banked = 0; powD = dist + 150; zone = -1; paint(1);
   fill();
 }
 
@@ -117,21 +122,29 @@ const PAT = [
   [.3, (D, [a, b, c], f) => { put('bus', a, D + 6); put('bus', c, D + 6); put(low(D), b, D + 3); put('arch', b, D + 3 + 13 * f); line(b, D + 1, 5, .9, 1.1, 1.6); return 18 * f; }],
 ];
 const ELE = (D, [a, b, c], f) => { put('elephant', a, D + 3); put('elephant', b, D + 3); line(c, D - 3, 6); put('elephant', c, D + 3 + 15 * f); put(low(D), a, D + 3 + 15 * f); line(b, D + 14 * f, 6); return 19 * f; };
-let last = -1;
+let last = -1, marks = [], markZ = 0;
+const between = v => Array.isArray(v) ? rnd(v[0], v[1]) : v;
+function stand(k, s, side, d, far, mark) { // put one thing beside the road, sat properly on that place's ground
+  const M = metaOf(k, far); let x = between(M.x), y = M.y || 0, ry = 0; const r = M.r;
+  if (r === FACE) ry = -s * Math.PI / 2; else if (r === FACE + '2') ry = s < 0 ? Math.PI : 0; else if (r === 'turn') ry = -s * 1.05; else if (r === 'any') ry = rnd(6.3); else if (r === 'in') ry = -s * 1.1; else if (r === 'ang') ry = -s * .3; else if (r === 'net' || r === 'out') ry = r === 'out' ? (s < 0 ? Math.PI : 0) : s < 0 ? 0 : Math.PI; else if (Array.isArray(r)) ry = between(r);
+  if (side === 'cliff') { if (far) { y = 12.05; x = k.startsWith('palm') ? rnd(13, 16) : 16.5; } else x = Math.min(x, 7.4); }
+  else if (side === 'tea') y += /^(cottage|shops|teaFactory)/.test(k) ? 0 : slopeAt(x); else if (side === 'water' && !far) x = Math.min(x, 7.6); else if (side === 'water' && /^palm/.test(k)) x = 8; else if (side === 'paddy') y += far ? -.42 : 0; else if (side === 'sea' && far && /^palm/.test(k)) x = rnd(9, 12.5);
+  if (side === 'city' && !far && x < 9) y += .18;
+  const m = take(k, PROPS); m.position.set(s * x, y, 0); m.rotation.y = ry; props.push({ m, d, name: mark?.en, ml: mark?.ml });
+}
 function fill() {
   while (tileD < dist + 190) { const z = zi(tileD + TL / 2), m = take('tile' + z, TILES); tiles.push({ m, d: tileD + TL / 2 }); if (Math.abs((tileD + TL / 2) % ZL - TL / 2) < 1 && tileD > start - 1) { const g = take('gate' + z, TILES); props.push({ gate: 1, m: g, d: tileD + (tileD < start + 2 ? 34 : 4) }); } tileD += TL; }
-  for (let c = 0; c < 4; c++) while (propD[c] < dist + 185) {
-    const s = c % 2 ? 1 : -1, far = c > 1, z = ZONES[zi(propD[c])], list = far ? z.far : z.near, side = s < 0 ? z.left : z.right; let k = list[propI[c]++ % list.length], x, ry = 0, y = 0;
-    const wide = { houseboat: 1, snakeboat: 1, net: 1 }[k];
-    if (side === 'sea' && far && !wide) k = pick(['palm1', 'palmPair']); if (!side && wide) k = 'palmPair'; if (side === 'sea' && k === 'house') k = 'palm2';
-    if (k === 'chaya' && !far) k = 'bush';
-    x = far ? 13 : 6.6; if (!far && side === 'water') x = 7;
-    if (k === 'houseboat') { x = rnd(15, 22); y = -.75; } else if (k === 'snakeboat') { x = rnd(13, 16); y = -.85; } else if (k === 'net') { x = 13.5; y = -.5; ry = s < 0 ? 0 : Math.PI; } else if (k === 'paddy') { x = 16; y = -.5; }
-    else if (k === 'light') { x = 15; } else if (k === 'temple' || k === 'church') { x = 14; ry = -s * .5; } else if (/colony|house|chaya|cottage/.test(k)) { x = 11.2; ry = -s * .55; } else if (k === 'bastion' || k === 'fort') x = 11.5; else if (k === 'parasol' || k === 'boat') { x = 8.4; ry = rnd(-.3, .3); }
-    else if (side === 'water' && far) x = 8; else if (/^palm/.test(k)) { x += rnd(1.5); ry = rnd(6); } else if (/board/.test(k)) { x = 7.6; ry = -s * .35; } else if (k === 'crowd' || k === 'tea') ry = -s * 1.1; else if (k === 'pooram') { x = 7.4; ry = -s * .25; }
-    if (side === 'tea') { const i = (x - 7.2) / 1.9; if (i > 0) y = Math.pow(i, 1.35) * .5 + .1; if (k === 'tea') y += .25; }
-    const m = take(k, PROPS); m.position.set(s * x, y, 0); m.rotation.y = ry; props.push({ m, d: propD[c] }); propD[c] += far ? ({ houseboat: 22, snakeboat: 24, temple: 20, fort: 14.2, church: 18, net: 16 }[k] || rnd(9, 13)) : rnd(7, 11);
+  while (markZ < dist + 260) { // landmarks, each at its own spot
+    const n = Math.floor(markZ / ZL), z = ZONES[n % NZ]; for (const [k, at, side, en, ml] of z.marks) if (n * ZL + at > dist + 12) marks.push({ k, d: n * ZL + at, side, en, ml, name: en }); markZ += ZL;
   }
+  for (let c = 0; c < 4; c++) while (propD[c] < dist + 185) {
+    const s = c % 2 ? 1 : -1, far = c > 1, z = ZONES[zi(propD[c])], side = s < 0 ? z.left : z.right, list = (s < 0 ? z.L : z.R)[far ? 'far' : 'near']; let k = list[propI[c] % list.length], M = metaOf(k, far), len = (M.len || 9) * (far ? 1 : rnd(.9, 1.35)), at = propD[c] + len / 2;
+    const big = far && marks.find(m => m.side === s && !metaOf(m.k, 1).free && !m.used && m.d - (metaOf(m.k, 1).len || 9) / 2 < propD[c] + len + (m.name ? 26 : .5)); // leave room for a landmark, and open ground in front so it can be seen
+    if (big) { big.used = 1; for (let q = propD[c] + 4; q < big.d - (metaOf(big.k, 1).len || 9) / 2 - 3; q += rnd(6, 9)) if (side !== 'sea' && side !== 'water') stand('bush', s, side === 'cliff' ? 'cliff' : side, q, side === 'cliff'); stand(big.k, s, side, Math.max(big.d, propD[c] + (metaOf(big.k, 1).len || 9) / 2), true, big); propD[c] = Math.max(propD[c], big.d - (metaOf(big.k, 1).len || 9) / 2) + (metaOf(big.k, 1).len || 9) + .8; continue; }
+    if (!far && marks.some(m => m.side === s && !metaOf(m.k, 1).free && at > m.d - (metaOf(m.k, 1).len || 9) / 2 - (m.name ? 22 : 0) && at < m.d + (metaOf(m.k, 1).len || 9) / 2 - 1)) { k = side === 'city' ? 'lampost' : 'bush'; M = metaOf(k); if (Math.random() < .6) { propD[c] += len; continue; } } // and keep the view of it clear
+    propI[c]++; stand(k, s, side, at, far); propD[c] += len + (far ? .6 : 0);
+  }
+  for (const m of marks) if (!m.used && metaOf(m.k, 1).free && m.d < dist + 185) { m.used = 1; stand(m.k, m.side, 'free', m.d, true, m); }
   while (spawnD < dist + 170) {
     const f = clamp(speed / 14, 1, 2.7), p = clamp((spawnD - start) / 2200, 0, 1); let i; do i = Math.random() * PAT.length | 0; while (i === last || PAT[i][0] > p + .05); last = i;
     const el = ZONES[zi(spawnD)].eleph && Math.random() < .28, L = shuffle(), len = (el ? ELE : PAT[i][1])(spawnD, L, f); const gap = speed * .8 + 4;
@@ -140,7 +153,7 @@ function fill() {
   }
 }
 
-const post = makePost(R, scene, cam, sun, [water, glow], () => props.filter(p => p.m.position.z < -62 && !p.gate).map(p => p.m)), envs = {}; post.set(QUAL[quality]);
+const post = makePost(R, scene, cam, sun, [water, glow], () => props.filter(p => p.m.position.z < -62 && !p.gate).map(p => p.m)), envs = {}, sky2 = makeWeather(scene); post.set(QUAL[quality]);
 
 /* ---------- light and colour per place ---------- */
 const cur = {}; const tgt = z => ({ top: z.sky[0], bot: z.sky[1], sun: z.sun, wa: z.water[0], wb: z.water[1], h0: z.hills[0], h1: z.hills[1], h2: z.hills[2], gr: z.ground });
@@ -148,9 +161,10 @@ let hh = 1;
 function paint(k) {
   const z = ZONES[zi(dist)], t = tgt(z); for (const n in t) { COL.set(t[n]); cur[n] ? cur[n].lerp(COL, k) : cur[n] = COL.clone(); }
   hh = mix(hh, z.hh, k); skyM.uniforms.top.value.copy(cur.top); skyM.uniforms.bot.value.copy(cur.bot); skyM.uniforms.sc.value.copy(cur.sun); scene.fog.color.copy(cur.bot).lerp(cur.top, .12); waterM.uniforms.a.value.copy(cur.wa); waterM.uniforms.b.value.copy(cur.wb); waterM.uniforms.fogC.value.copy(scene.fog.color);
+  { const a = z.sunAt || [.42, .42, .3], at = skyM.uniforms.at.value; at.lerp(V.set(...a), k); sun.position.x = mix(sun.position.x, a[0] < 0 ? -17 : 17, k); sun.position.y = mix(sun.position.y, 15 + a[1] * 15, k); }
   hills.forEach((h, i) => { h.material.color.copy(cur['h' + i]).lerp(cur.bot, .3 - i * .1); h.scale.y = i === 2 ? .8 : hh; }); sun.color.copy(cur.sun); hemi.color.copy(cur.top).lerp(COL.set(0xffffff), .7); hemi.groundColor.copy(cur.gr).lerp(COL.set(0xffffff), .25); fillL.color.copy(cur.bot).lerp(COL.set(0xffffff), .55);
   for (const [n, u] of [['mist', post.fog.den], ['glow', U.uGlow], ['wet', U.uWet], ['caus', U.uCaus]]) u.value = mix(u.value, z[n], k); U.uSky.value.copy(cur.top).lerp(cur.bot, .55); U.uSun.value.copy(cur.sun); post.fog.amb.value.copy(scene.fog.color); post.fog.sunC.value.copy(cur.sun);
-  const e = envs[z.id] || (envs[z.id] = makeEnv(R, z)); if (scene.environment !== e) scene.environment = e;
+  Sound.place(z.amb); const e = envs[z.id] || (envs[z.id] = makeEnv(R, z)); if (scene.environment !== e) scene.environment = e;
 }
 
 /* ---------- controls ---------- */
@@ -186,7 +200,7 @@ V0.addEventListener('pointerup', () => { if (tp && !tp.done) { const n = perform
 /* ---------- running ---------- */
 const topAt = (o, d) => o.kind === 'ramp' ? clamp((d - (o.d - o.len / 2)) / o.len, 0, 1) * o.h : o.h;
 function stumble(o) {
-  if (pl.inv > 0) return; if (pl.near > 0 && runT > 3) return crash(o, true); pl.near = 7; pl.inv = .7; act = { k: 'trip', c: 'duck2', t: 0, d: .42, a: .05, b: .95 }; shake = .35; Sound.play('bump'); burst(pl.x, pl.y + .8, 10, [0xffffff, 0xffcf2b]); toast('Careful!', 'Vasu chettan is right behind you');
+  if (pl.inv > 0) return; if (pl.near > 0 && runT > 3.6) return crash(o, true); pl.near = 5.5; pl.inv = .7; Sound.play('clang'); act = { k: 'trip', c: 'duck2', t: 0, d: .42, a: .05, b: .95 }; shake = .35; Sound.play('bump'); burst(pl.x, pl.y + .8, 10, [0xffffff, 0xffcf2b]); toast('Careful!', 'Vasu chettan is catching up');
 }
 let shake = 0, why = '';
 const WHY = { bus: 'That bus was not going to stop', auto: 'Autorickshaw wins', elephant: 'The elephant did not even notice', arch: 'Caught in the garlands', cow: 'The cow was here first', pothole: 'Classic pothole', barricade: 'It did say go slow', crates: 'Coconuts everywhere', ramp: 'Mind the plank' };
@@ -222,7 +236,8 @@ function runStep(dt) {
   for (const c of coinsL) { if (c.got) continue; const dz = c.d - dist; if (pow.magnet && dz < 15 && dz > -2) { const k = Math.min(1, 9 * dt); c.x += (pl.x - c.x) * k; c.y += (pl.y + .9 - c.y) * k; c.d += (dist - c.d) * k * .8; }
     if (Math.abs(c.d - dist) < .8 && Math.abs(c.x - pl.x) < .75 && c.y > pl.y - .4 && c.y < pl.y + 2.1) { c.got = 1; coins++; score += 5 * mult(); pl.chain = pl.chainT > 0 ? pl.chain + 1 : 0; pl.chainT = .5; Sound.play('coin', Math.floor(pl.chain / 2)); if (coins % 2) burst(c.x, c.y, 3, [0xffe680, 0xffc21f], 2.5); bump('coins', 1); } }
   for (const p of picks) if (!p.got && Math.abs(p.d - dist) < 1 && Math.abs(p.x - pl.x) < 1 && p.y > pl.y - .8 && p.y < pl.y + 2.2) { p.got = 1; p.m.visible = false; grab(p.kind); }
-  const z = zi(dist); if (z !== zone) { zone = z; const lap = Math.floor(dist / ZL); if (lap <= 5 && lap > save.reach) { save.reach = lap; store(); } toast(ZONES[z].ml, `${ZONES[z].name}, ${ZONES[z].note.toLowerCase()}`, 1); Sound.play('zone'); Sound.tempo(108 + Math.min(36, runT * .25)); }
+  const z = zi(dist); if (z !== zone) { zone = z; prepare(z); const lap = Math.floor(dist / ZL); if (lap < NZ && lap > save.reach) { save.reach = lap; store(); } toast(ZONES[z].ml, `${ZONES[z].name}, ${ZONES[z].note.toLowerCase()}`, 1); Sound.play('zone'); Sound.tempo(108 + Math.min(36, runT * .25)); }
+  for (const p of props) if (p.name && !p.told && p.d - dist < 62 && p.d > dist) { p.told = 1; spot(p.name, p.ml); }
   hud();
 }
 const PN = { magnet: ['Magnet', 'Coins fly to you', 10], chaya: ['Chaya boost', 'Run through anything', 4.5], sadya: ['Sadya feast', 'Double score', 12], kuda: ['Pooram kuda', 'Up, up and away', 7], board: ['Snake-boat board', 'Double-tap or press space to ride', 0] };
@@ -245,11 +260,16 @@ function perform(p, m) {
 function mark() { const m = moveNow(); trail.push({ d: dist, x: pl.x, y: pl.y, m, air: !!pow.kuda || m.c === 'board' }); if (trail.length > 500) trail.splice(0, 200); }
 const floorAt = (x, d) => { let g = 0; for (const o of objs) if (!o.fly && (o.kind === 'bus' || o.kind === 'ramp' || o.kind === 'auto') && Math.abs(o.x - x) < o.w / 2 + .1 && Math.abs(o.d - d) < o.len / 2 + .1) g = Math.max(g, topAt(o, d)); return g; };
 let vx = 0, vyy = 0, vStep = 0, catchUp = 60;
+// Like the policeman in the train games: on your heels at the start, then he runs out of puff and drops out of sight.
+// Clip something and he comes charging back; trip again while you can see him and you are caught.
+const FARGAP = 9.5;
 function chase(dt, menu, down) {
-  vasu.visible = !menu; if (menu) return; const want = down ? .95 : pl.near > 0 ? 1.95 : 3.1; gap += (want - gap) * (1 - Math.exp(-(want > gap ? 1.4 : 5) * dt)); const d = dist - gap; vStep += dt * 2;
+  if (menu) { vasu.visible = false; return; } const close = pl.near > 0, want = down ? .95 : close ? 1.75 : FARGAP; gap = want > gap ? Math.min(want, gap + dt * (.7 + Math.max(0, gap - 1.7) * 1.5)) : gap + (want - gap) * (1 - Math.exp(-7 * dt)); const hid = !vasu.visible; vasu.visible = gap < 8.2; if (!vasu.visible && !down && !close) { vStep += dt * 2; return; }
+  const d = dist - gap; vStep += dt * 2;
   let i = trail.length - 1; while (i > 0 && trail[i].d > d) i--; const a = trail[i], b = trail[Math.min(trail.length - 1, i + 1)]; let tx = 0, ty = 0, m = { c: 'run', u: vStep };
   if (a && d >= trail[0].d) { const k = b.d > a.d ? clamp((d - a.d) / (b.d - a.d), 0, 1) : 0; tx = mix(a.x, b.x, k); ty = mix(a.y, b.y, k); m = a.m; if (a.air) { // you are flying or surfing: he keeps running, round the traffic
       m = { c: 'run', u: vStep }; const busy = l => objs.some(o => !o.fly && !o.hit && o.lane === l && o.d + o.len / 2 > d - 1 && o.d - o.len / 2 < d + 11), l0 = Math.round(vx / LANE), l = [l0, 0, -1, 1].find(l => !busy(l)) ?? l0; tx = l * LANE; ty = floorAt(vx, d); } }
+  if (hid) { vx = tx; vyy = ty; } // back in sight: already in step with you
   catchUp = a?.air ? 8 : Math.min(60, catchUp + dt * 34); const near = catchUp; vx += (tx - vx) * (1 - Math.exp(-near * dt)); vyy += (ty - vyy) * (1 - Math.exp(-(a?.air ? 14 : 60) * dt));
   vasu.position.set(vx, vyy, gap); vasu.rotation.set(0, Math.PI - clamp((tx - vx) * .3, -.4, .4), 0); if (down && gap < 1.3) { vasu.show('wave', (time * .9) % 1, { loop: true, still: true, fade: .2 }); vasu.position.y = floorAt(vx, d); } else perform(vasu, m.c === 'run' ? { c: 'run', u: down ? vStep : m.u - .13 } : m); vasu.apply(dt, time, .9);
 }
@@ -283,6 +303,7 @@ function frame(dt) {
   kuda.visible = pow.kuda > 0; if (kuda.visible) { hero?.bone('handR').getWorldPosition(V); kuda.position.set(V.x, V.y + 1.62, V.z); kuda.rotation.y = time * 2; } glow.visible = pow.chaya > 0; glow.position.set(pl.x, pl.y + .9, 0);
   if (vasu && mode !== 'pause') chase(dt, menu, down);
   shop.visible = dist - start < 40; shop.position.set(aspect > 1.1 ? 4.7 : 3.6, 0, dist - start - 4.6); shop.rotation.y = -.42;
+  if (sky2.update(mode === 'pause' ? 0 : dt, time, ZONES[zi(dist)], calm) && mode === 'run') Sound.play('boom'); for (const p of props) if (p.m.userData.spins) for (const q of p.m.children) if (q.userData.spin) q.rotation.z += q.userData.spin * dt;
   // camera
   const tall = aspect < .8; if (menu) { const wide = aspect > 1.1; const hat = CHARS[ci].hat || 0; wantP.set(wide ? -.55 : .1, 1.4 + hat * .4, (tall ? 4.1 : 3.7) + hat * 1.3); wantL.set(wide ? -.85 : .12, (tall ? .98 : .86) + hat * .42, 0); fov = tall ? 46 : 40; }
   else { const fly = pow.kuda ? 1.5 : 0; wantP.set(pl.x * .72, 3.75 + pl.y * .72 + fly * .3, tall ? 6.9 : 6.3); wantL.set(pl.x * .82, 1.2 + pl.y * .62, -7); fov = (tall ? 67 : 58) + clamp((speed - 17) * .35, 0, 7) + (pow.chaya && !calm ? 9 : 0); if (mode === 'crash' || mode === 'over') { wantP.set(pl.x * .7 + 1.9, 2.2 + pl.y, 4.6); wantL.set(pl.x, .7 + pl.y, .3); } }
@@ -290,8 +311,8 @@ function frame(dt) {
   bend.value.x += ((calm ? 0 : Math.sin(dist * .004) * .00055) - bend.value.x) * Math.min(1, dt); 
   // keep the sky's horizon behind the far hills
   cam.updateMatrixWorld(); V.set(cam.position.x, -14, -300).project(cam); const hz = clamp(V.y, -1, 1); skyM.uniforms.hz.value = hz; U.uT.value = time; U.uDist.value = dist; hills.forEach((h, i) => { h.position.x = -((dist * (.004 + i * .012)) % 60); });
-  V.set(.42 * Math.min(aspect, 1.2) / aspect, hz + .42, .5).unproject(cam).sub(cam.position).normalize(); U.uSunDir.value.copy(V); post.fog.sd.value.copy(V).transformDirection(cam.matrixWorldInverse);
-  const z = ZONES[zi(dist)], zn = ZONES[zi(dist + 160)]; R.info.reset(); post.render(z.wet ? 0 : z.left && z.left !== 'tea' || zn.left && zn.left !== 'tea' ? -.95 : null);
+  const at = skyM.uniforms.at.value; V.set(at.x * Math.min(aspect, 1.2) / aspect, hz + at.y, .5).unproject(cam).sub(cam.position).normalize(); U.uSunDir.value.copy(V); post.fog.sd.value.copy(V).transformDirection(cam.matrixWorldInverse);
+  const z = ZONES[zi(dist)], zn = ZONES[zi(dist + 160)]; R.info.reset(); post.render(z.wet && !watery(z) ? 0 : watery(z) || watery(zn) ? -.95 : null);
 }
 let prev = 0, slow = 0, frames = 0, seen = 0;
 function loop(t) { requestAnimationFrame(loop); const raw = (t - prev) / 1000; prev = t; if (document.hidden) return; frame(Math.min(raw || .016, .05)); // drop resolution if the phone struggles
@@ -306,6 +327,7 @@ addEventListener('resize', size);
 /* ---------- screens ---------- */
 let sheet = null, tt; const body = document.body, num = n => Math.floor(n).toLocaleString('en-IN');
 function toast(a, b, big) { $('toastA').textContent = a; $('toastB').textContent = b; const t = $('toast'); t.className = big ? 'on big' : 'on'; clearTimeout(tt); tt = setTimeout(() => { t.className = ''; }, big ? 2400 : 1700); }
+let st; function spot(en, ml) { $('spotA').textContent = ml || ''; $('spotB').textContent = en; $('spot').className = 'on'; clearTimeout(st); st = setTimeout(() => { $('spot').className = ''; }, 3600); }
 let hc = 0; function hud(now) {
   if (!now && hc++ % 6) return; $('score').textContent = num(score); $('mult').textContent = '×' + mult() * (pow.sadya ? 2 : 1); $('cash').textContent = num(coins); $('boards').textContent = save.boards; $('ride').disabled = save.boards < 1 || pow.board > 0;
   const z = ZONES[(zi(dist) + 1) % NZ], left = ZL - dist % ZL; $('next').textContent = `${z.name} in ${Math.ceil(left / 10) * 10} m`; $('nextbar').style.width = (100 - left / ZL * 100) + '%';
@@ -318,13 +340,13 @@ function menuUI() {
   $('go').textContent = own ? 'Run' : save.coins >= c.price ? `Unlock for ${num(c.price)} coins` : `${num(c.price - save.coins)} more coins to unlock`; $('go').disabled = !own && save.coins < c.price; $('where').textContent = `From ${ZONES[save.from].name}`; $('sound').textContent = save.mute ? 'Sound off' : 'Sound on'; $('sound2').textContent = $('sound').textContent; $('gfx').textContent = $('gfx2').textContent = `Graphics: ${save.gfx === 'auto' ? 'Auto' : QUAL[save.gfx].name}`;
   $('dots').innerHTML = CHARS.map((x, i) => `<i class="${i === ci ? 'on' : ''}${save.owned.includes(x.id) ? ' own' : ''}"></i>`).join('');
 }
-function screen(m) { mode = m; if (m === 'menu' || m === 'over') $('toast').className = ''; body.dataset.mode = m; }
+function screen(m) { mode = m; if (m === 'menu' || m === 'over') $('toast').className = $('spot').className = ''; body.dataset.mode = m; }
 function toMenu() { Sound.music(false); const c = CHARS.findIndex(x => x.id === save.who); ci = c < 0 ? 0 : c; setHero(save.who); reset(save.from); screen('menu'); swing = 0; objs.forEach(o => drop(o.m)); objs = []; coinsL = []; spawnD = dist + 48; menuUI(); }
 function go() {
   Sound.start(); const c = CHARS[ci]; if (!save.owned.includes(c.id)) { if (save.coins < c.price) return; save.coins -= c.price; save.owned.push(c.id); save.who = c.id; store(); menuUI(); Sound.play('goal'); burst(0, 1.4, 40, [0xffcf2b, 0xe0246a, 0x37c871, 0xffffff], 5); return; }
   if (!hero || !vasu || wantHero !== save.who) return; closeSheet(); if (!save.seen) { save.seen = true; store(); open('help'); $('helpgo').hidden = false; return; } begin();
 }
-function begin() { closeSheet(); $('helpgo').hidden = true; reset(save.from); swing = 0; gap = 6; trail.length = 0; act = null; screen('run'); hud(true); Sound.start(); Sound.restart(); Sound.tempo(108); Sound.music(true); document.activeElement?.blur?.(); }
+function begin() { closeSheet(); $('helpgo').hidden = true; reset(save.from); swing = 0; gap = 4.2; trail.length = 0; act = null; screen('run'); hud(true); Sound.start(); Sound.restart(); Sound.tempo(108); Sound.music(true); document.activeElement?.blur?.(); }
 function pause() { if (mode !== 'run') return; screen('pause'); Sound.music(false); store(); $('resume').focus(); }
 function resume() { if (mode !== 'pause') return; Sound.start(); screen('run'); Sound.music(true); document.activeElement?.blur?.(); }
 function over() {
@@ -340,15 +362,16 @@ const OUT = [[75,12.79],[74.98,12.73],[75.05,12.66],[75.15,12.68],[75.2,12.63],[
 const px = ([a, b]) => [(a - 74.55) * 98, (12.95 - b) * 100].map(n => +n.toFixed(1)); let sel = save.from;
 function drawMap() {
   const P = ZONES.map(z => px(z.at)); let r = `M${P[0]}`; for (let i = 1; i < NZ; i++) { const [a, b] = P[i - 1], [c, d] = P[i]; r += `Q${(a + c) / 2 + (d - b) * .12},${(b + d) / 2 - (c - a) * .12} ${c},${d}`; }
-  const LB = { kovalam: [-14, 5, 'end'], alappuzha: [-14, 6, 'end'], kochi: [-14, 1, 'end'], munnar: [4, 24, 'middle'], thrissur: [-14, 0, 'end'], bekal: [15, 4, 'start'] };
+  const LB = { kovalam: [-12, 9, 'end'], tvm: [-12, 3, 'end'], varkala: [-12, 4, 'end'], alappuzha: [-13, 6, 'end'], kochi: [-13, 5, 'end'], munnar: [-2, 23, 'middle'], athirappilly: [13, 1, 'start'], thrissur: [-13, 3, 'end'], palakkad: [6, -13, 'middle'], kozhikode: [-13, 4, 'end'], wayanad: [13, -4, 'start'], bekal: [14, 4, 'start'] };
   const hill = (x, y, s) => `<path d="M${x - 11 * s},${y}Q${x},${y - 22 * s} ${x + 11 * s},${y}Z" fill="#1c7a45"/><path d="M${x - 1},${y - 11 * s}Q${x + 5 * s},${y - 8 * s} ${x + 11 * s},${y}H${x}Z" fill="#136338"/>`;
-  $('msvg').innerHTML = `<path d="M${OUT.map(px).join('L')}Z" fill="#0b5f6b" transform="translate(5 7)"/><path d="M${OUT.map(px).join('L')}Z" fill="#46b257" stroke="#ffe9a8" stroke-width="3" stroke-linejoin="round"/>${[[118, 118, 1], [150, 128, .8], [226, 250, 1], [262, 292, 1.2], [246, 356, 1.1], [255, 404, 1]].map(a => hill(...a)).join('')}
+  $('msvg').innerHTML = `<path d="M${OUT.map(px).join('L')}Z" fill="#0b5f6b" transform="translate(5 7)"/><path d="M${OUT.map(px).join('L')}Z" fill="#46b257" stroke="#ffe9a8" stroke-width="3" stroke-linejoin="round"/>${[[196, 176, 1], [214, 186, .8], [226, 258, .9], [262, 318, 1.2], [246, 356, 1.1], [255, 404, 1]].map(a => hill(...a)).join('')}
     <g fill="none" stroke="#8fe0e0" stroke-width="2" stroke-linecap="round" opacity=".7">${[[24, 250], [70, 330], [36, 400], [120, 440], [20, 120]].map(([x, y]) => `<path d="M${x},${y}q7,-6 14,0t14,0"/>`).join('')}</g><text x="54" y="205" class="sea">Arabian Sea</text>
-    <path d="${r}" fill="none" stroke="#fff" stroke-width="4" stroke-dasharray="1 9" stroke-linecap="round"/>${ZONES.map((z, i) => { const [x, y] = P[i], [dx, dy, an] = LB[z.id], ok = i <= save.reach; return `<g class="stop${ok ? ' ok' : ''}${i === sel ? ' sel' : ''}" data-i="${i}" tabindex="0" role="button" aria-label="${z.name}${ok ? '' : ', not reached yet'}"><circle cx="${x}" cy="${y}" r="21" fill="transparent"/><circle class="p" cx="${x}" cy="${y}" r="9"/><text x="${x + dx}" y="${y + dy}" text-anchor="${an}">${z.name}</text></g>`; }).join('')}`;
-  const z = ZONES[sel], ok = sel <= save.reach; $('mname').textContent = `${z.name}, ${z.ml}`; $('mnote').textContent = ok ? z.note : `${z.note}. Run here from ${ZONES[sel - 1].name} to unlock it.`; $('mgo').disabled = !ok; $('mgo').textContent = ok ? 'Start here' : 'Not reached yet';
+    <path d="${r}" fill="none" stroke="#fff" stroke-width="4" stroke-dasharray="1 9" stroke-linecap="round"/>${ZONES.map((z, i) => { const [x, y] = P[i], [dx, dy, an] = LB[z.id], ok = i <= save.reach; return `<g class="stop${ok ? ' ok' : ''}${i === sel ? ' sel' : ''}" data-i="${i}" tabindex="0" role="button" aria-label="${z.name}${ok ? '' : ', not reached yet'}"><circle cx="${x}" cy="${y}" r="12" fill="transparent"/><circle class="p" cx="${x}" cy="${y}" r="7"/><text x="${x + dx}" y="${y + dy}" text-anchor="${an}">${z.name}</text></g>`; }).join('')}`;
+  const z = ZONES[sel], ok = sel <= save.reach, seen = [...new Set(z.marks.map(m => m[3]).filter(Boolean))]; $('msee').textContent = seen.length ? `Look out for: ${seen.join(', ')}` : ''; $('mcount').textContent = `Stop ${sel + 1} of ${NZ}`; $('mname').textContent = `${z.name}, ${z.ml}`; $('mnote').textContent = ok ? z.note : `${z.note}. Run here from ${ZONES[sel - 1].name} to unlock it.`; $('mgo').disabled = !ok; $('mgo').textContent = ok ? 'Start here' : 'Not reached yet';
 }
 const stopAt = e => { const g = e.target.closest('.stop'); if (!g) return; sel = +g.dataset.i; drawMap(); $('msvg').querySelector('.sel').focus(); Sound.play('tap'); };
 $('msvg').addEventListener('click', stopAt); $('msvg').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); stopAt(e); } });
+const step = d => { sel = (sel + d + NZ) % NZ; drawMap(); Sound.play('tap'); }; $('mprev').onclick = () => step(-1); $('mnext').onclick = () => step(1);
 $('mgo').onclick = () => { save.from = sel; store(); closeSheet(); toMenu(); go(); };
 
 const on = (id, f) => { $(id).onclick = e => { Sound.start(); f(e); }; };
@@ -357,14 +380,17 @@ on('buyboard', () => { if (save.coins < 80) return; save.coins -= 80; save.board
 const cycle = () => { const o = ['auto', 0, 1, 2]; save.gfx = o[(o.indexOf(save.gfx) + 1) % 4]; store(); setQuality(save.gfx === 'auto' ? matchMedia('(pointer: coarse)').matches ? 1 : 2 : save.gfx); Sound.play('tap'); }; on('gfx', cycle); on('gfx2', cycle);
 document.querySelectorAll('.close').forEach(b => b.onclick = closeSheet); document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); }); addEventListener('blur', pause);
 
+/* ---------- building models quietly, a little ahead of when they are needed ---------- */
+let ready = []; const prepared = new Set();
+function prepare(i) { for (const n of [i, (i + 1) % NZ]) { if (prepared.has(n)) continue; prepared.add(n); const z = ZONES[n]; ready.push(['tile' + n, TILES], ['gate' + n, TILES], ...[...z.L.near, ...z.L.far, ...z.R.near, ...z.R.far, ...z.marks.map(m => m[0])].map(k => [k, PROPS])); } }
+function warm() { const t = performance.now(); while (ready.length && performance.now() - t < 5) { const [k, l] = ready.shift(); protos[k] || (protos[k] = l[k]()); } setTimeout(warm, ready.length ? 40 : 600); }
+
 /* ---------- boot ---------- */
 async function boot(old) {
   try { await Promise.race([Promise.all([document.fonts.load(`800 40px "Baloo Chettan 2"`, 'ചായക്കട'), document.fonts.load(`800 40px "Baloo Chettan 2"`, 'Kochi')]), new Promise(r => setTimeout(r, 3000))]); } catch {}
   Sound.mute(save.mute); size(); const say = t => { $('load').lastChild.textContent = t; }; say('Planting coconut trees'); try { await loadPhotos(quality > 0 && !matchMedia('(pointer: coarse)').matches, f => say(`Planting coconut trees, ${Math.round(f * 100)}%`)); } catch (e) { console.warn('photos', e); } say('Waking up Vasu chettan'); try { await Promise.all([callVasu(), setHero(save.who)]); } catch {} if (!hero || !vasu) { $('load').lastChild.textContent = 'Could not load the characters. Check your connection and reload.'; return; } toMenu(); if (old?.run) { reset(0); start = old.run.start; dist = old.run.dist; clearWorld(); spawnD = dist + 50; tileD = Math.floor(dist / TL) * TL - TL; propD = propD.map(() => dist - 10); fill(); score = old.run.score; coins = old.run.coins; banked = old.run.banked || 0; runT = old.run.t; screen('pause'); hud(true); paint(1); }
   cp.copy(aspect > 1.1 ? V.set(-.55, 1.35, 3.7) : V.set(.1, 1.4, 4.1)); $('load').remove(); requestAnimationFrame(t => { prev = t; loop(t); });
-  // build the rest of the models quietly so nothing hitches mid-run
-  const q = [...Object.keys(ROAD).filter(k => k !== 'gate').map(k => [k, ROAD]), ...Object.keys(PICK).map(k => [k, PICK]), ...ZONES.flatMap((z, i) => [['tile' + i, TILES], ['gate' + i, TILES], ...[...z.near, ...z.far].map(k => [k, PROPS])])];
-  (function warm() { for (let i = 0; i < 2 && q.length; i++) { const [k, l] = q.shift(); protos[k] || (protos[k] = l[k]()); } if (q.length) setTimeout(warm, 30); })();
+  ready = [...Object.keys(ROAD).filter(k => k !== 'gate').map(k => [k, ROAD]), ...Object.keys(PICK).map(k => [k, PICK])]; prepare(zi(dist)); warm();
 }
 const hot = window.claude?.hot; hot?.snapshot?.(() => (mode === 'run' || mode === 'pause') ? { run: { start, dist, score, coins, banked, t: runT } } : {}); hot?.ready ? hot.ready(boot) : boot(hot?.data ?? {});
 window.ottam = { get s() { return { mode, dist, score, coins, speed, objs, coinsL, picks, pl, pow, save, start }; }, move, jump, duck, grab, frame, reset, setHero, get hero() { return hero; }, get vasu() { return vasu; }, get gap() { return gap; }, trail, warp(d) { dist = d; }, crash, over, R, cam, post, setQuality, U, sun, fillL, hemi };
