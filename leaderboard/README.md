@@ -13,7 +13,7 @@ Those two values are not secrets. Every web page that uses Firebase shows them; 
 
 ## What is stored
 
-A nickname, a best score, the chosen runner and the time. There are no emails or passwords: each device gets an anonymous account so that nobody can change anyone else's score. **Leave the board** in the game deletes the player's entry and account.
+A nickname, a best score, the chosen runner and the time. There are no emails or passwords: each device gets an anonymous account so that nobody can change anyone else's score. **Delete my entry**, under Ranks, deletes the player's entry and account.
 
 ## Looking after it
 

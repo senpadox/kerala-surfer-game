@@ -35,7 +35,7 @@ Spend the coins you collect on runners, boards with their own tricks, longer pow
 
 ## The leaderboard
 
-Players add a nickname to get in, then see everyone's best score and their own rank. Scores live in a free Firebase database. [leaderboard/README.md](leaderboard/README.md) explains how it is set up, how to remove an entry, and how to connect your own if you copy this game.
+Players choose a nickname before their first run. Every new best score goes up by itself, and **Ranks** shows everyone's best and your own place. Without a connection you can still play, and the score goes up later. Scores live in a free Firebase database. [leaderboard/README.md](leaderboard/README.md) explains how it is set up, how to remove an entry, and how to connect your own if you copy this game.
 
 ## What is where
 
