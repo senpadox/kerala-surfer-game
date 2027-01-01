@@ -101,13 +101,8 @@ def mohanan():
     # collar
     for s in(-1,1):p.tubep(p.at([[s*.10,5.0,.92],[s*.36,5.42,.74],[s*.66,5.86,.36],[s*.60,6.02,-.05],[0,6.06,-.30]])+[0,.02,.04],[.03,.09,.10,.09,.08],'spC',c=(120,24,46),rough=.8)
     p.sandals();p.hair('m',lambda c,th:np.where(th<70,.22,lerp(.17,.05,(7.9-c[:,1])/.8)),clump=.05,front=.06);tubetache(p,.27,.062);p.done()
-def devi():
-    p=Person('devi',1.64,(156,104,72),fem=1,age=.56,weight=.56,stub=0,seed=12,lip=(150,66,64),extra={'mouth-corner-puller':.3})
-    K=(243,236,216)
-    def sari(X,Y,h):
-        c=arr(K,X);c=border(X,Y,c,GOLD,.89,.985);c=border(X,Y,c,(12,92,70),.875,.888);c=mixc(c,(226,214,186),(np.mod(Y*40,1)<.06)*.5);return c,170.,np.where((Y>.89)&(Y<.985),150,0)
-    p.skirt(1.35,-6.2,.85,.10,12,sari,off=.13,lower=.55,bell=.8);P=p.P
-    p.wear(top(.70,1.5,.98),lambda c:.07+.02*(c[:,1]<2.4),lambda m:p.cloth(m,mixc(arr((10,88,66),m),GOLD,((armmask(P)[1]>.6)&(p.aw>.4))*1.),rough=130,metal=((armmask(P)[1]>.6)&(p.aw>.4))*120.),smooth=16,fold=.0)
+def pallu(p,K,E,T2,tail=True):
+    P=p.P
     # the pallu: over the left shoulder and down the back
     band=lambda P:np.where(P[...,2]>.05*0,np.minimum(.62-(P[...,1]-(3.35+1.52*P[...,0]))*.55,.62+(P[...,1]-(3.35+1.52*P[...,0]))*.55),np.minimum(P[...,0]-.05,1.55-P[...,0])) 
     fp=lambda P:np.where((armmask(P)[0]&(armmask(P)[2]>.12))|(P[...,1]>6.1),-1,np.minimum(np.minimum(band(P),P[...,1]-.9),np.sqrt(P[...,0]**2+(P[...,1]-6.02)**2+(P[...,2]-.12)**2)-.8))
@@ -120,8 +115,17 @@ def devi():
             if t<.06:w[ID['spB']]=1
             else:w[len(B)+min(2,int(k))]=1
             W.append(w)
-    T=grid(R,C);p.push(V,np.concatenate([T]),p.tuv('drape',np.array(U)),np.array(W),.1)
-    X,Y=p.drawn('drape');c=arr(K,X);e=(Y<.10)|(Y>.90)|(X<.12);c=mixc(c,GOLD,e*1.);c=mixc(c,(12,92,70),((np.abs(Y-.115)<.01)|(np.abs(Y-.885)<.01)|(np.abs(X-.14)<.006))*1.);f=ns(np.stack([X*3,Y*16,X*0],-1),1,33,2);c*=(.82+.32*f)[...,None];p.tile('drape',np.clip(c,0,255),np.stack([128+70*(f-.5),X*0+165,e*150.],-1))
+    if tail:
+        T=grid(R,C);p.push(V,np.concatenate([T]),p.tuv('drape',np.array(U)),np.array(W),.1)
+    X,Y=p.drawn('drape');c=arr(K,X);e=(Y<.10)|(Y>.90)|(X<.12);c=mixc(c,E,e*1.);c=mixc(c,T2,((np.abs(Y-.115)<.01)|(np.abs(Y-.885)<.01)|(np.abs(X-.14)<.006))*1.);f=ns(np.stack([X*3,Y*16,X*0],-1),1,33,2);c*=(.82+.32*f)[...,None];p.tile('drape',np.clip(c,0,255),np.stack([128+70*(f-.5),X*0+165,e*150.],-1))
+def devi():
+    p=Person('devi',1.64,(156,104,72),fem=1,age=.56,weight=.56,stub=0,seed=12,lip=(150,66,64),extra={'mouth-corner-puller':.3})
+    K=(243,236,216)
+    def sari(X,Y,h):
+        c=arr(K,X);c=border(X,Y,c,GOLD,.89,.985);c=border(X,Y,c,(12,92,70),.875,.888);c=mixc(c,(226,214,186),(np.mod(Y*40,1)<.06)*.5);return c,170.,np.where((Y>.89)&(Y<.985),150,0)
+    p.skirt(1.35,-6.2,.85,.10,12,sari,off=.13,lower=.55,bell=.8);P=p.P
+    p.wear(top(.70,1.5,.98),lambda c:.07+.02*(c[:,1]<2.4),lambda m:p.cloth(m,mixc(arr((10,88,66),m),GOLD,((armmask(P)[1]>.6)&(p.aw>.4))*1.),rough=130,metal=((armmask(P)[1]>.6)&(p.aw>.4))*120.),smooth=16,fold=.0)
+    pallu(p,K,GOLD,(12,92,70))
     bindi(p,.03);p.sandals((60,24,26),(120,40,46));p.hair('f',lambda c,th:np.where(c[:,1]>7.3,.10,.07),clump=.010);b=p.hv;q=np.array([0,7.35,b[:,2].min()-.06]);q[1]=b[b[:,2]<b[:,2].min()+.3][:,1].mean()
     for k,r in enumerate((.30,.21,.11)):p.tubep([q+[r*np.cos(a),r*np.sin(a),-.05-.09*k] for a in np.linspace(0,2*np.pi,20)],.12,'head',tile='hair',seg=8)
     flowers(p,q+[0,0,.02],.44,17,r=.07);jewels(p,bang=(GOLD,GOLD))
@@ -265,5 +269,150 @@ def vasu():
     hb=p.v[(HEADW>.95)&(np.arange(len(CV))<13380)];y1=hb[:,1].max();zc=(hb[:,2].min()+hb[:,2].max())/2;W_=(240,236,224)
     for i in range(3):p.tubep([[ (.83-.05*i)*np.sin(a),y1-.55+.15*i+.06*np.sin(a*2+i),zc+(.97-.05*i)*np.cos(a)] for a in np.linspace(0,2*np.pi,29)],.12,'head',c=[W_,(196,36,44),W_][i],seg=8,rough=.95)
     p.lathe([0,y1-.42,zc],[(.80,0),(.74,.28),(.45,.52),(0,.60)],W_,'head',sq=(1,1.15),rough=.95);p.tubep([[.55,y1-.45,zc-.75],[.72,y1-.75,zc-.95],[.70,y1-1.2,zc-1.0]],[.12,.14,.16],'head',c=W_,seg=8,rough=.95);p.done()
+def box(p,c,hx,hy,hz,col,bone,rot=None,**k): # a small flat-sided thing: half sizes along x, y and z
+    c=np.array(c,float);v=[];t=[];R=np.eye(3) if rot is None else np.array(rot,float)
+    for ax in range(3):
+        for s in(-1,1):
+            n=np.zeros(3);n[ax]=s;u=np.roll(np.array([1.,0,0]),ax+1);w=np.cross(n,u);b=len(v);h=np.array([hx,hy,hz],float);v+=[c+R@(h*(n+a*u+d*w)) for a,d in((-1,-1),(1,-1),(1,1),(-1,1))];t+=[[b,b+1,b+2],[b,b+2,b+3]]
+    p.prim(np.array(v),np.array(t),col,bone,**k)
+def crown_at(p):
+    b=p.v[(HEADW>.95)&(np.arange(len(CV))<13380)];return b[:,1].max(),(b[:,2].min()+b[:,2].max())/2,b[:,0].max(),(b[:,2].max()-b[:,2].min())/2
+def chest(p,y,x=.3):return p.v[(np.abs(CV[:,0])<x)&(np.abs(CV[:,1]-y)<.2)&(np.arange(len(CV))<13380)][:,2].max()
+def near(p,x,y,back=False): # depth of the body, clothes and all, at a point on the front or back
+    v=p.v;q=np.hypot(CV[:,0]-x,CV[:,1]-y);ok=(np.arange(len(CV))<13380)&(ARMW<.5)&((CV[:,2]<.1) if back else (CV[:,2]>-.1));k=np.where(ok)[0][np.argsort(q[ok])[:4]];return v[k].mean(0)+[x-CV[k,0].mean(),y-CV[k,1].mean(),0]
+def chain(p,drop,w,n,r,cols,lift=.05,metal=True):
+    for i in range(n):
+        a=(i/(n-1)-.5)*2;y=5.86-drop*(1-abs(a)**2.2);q=near(p,a*w,y)+[0,0,lift];c=cols[i%len(cols)];p.ball(q,r,c,'spC',seg=6,rough=.28,metal=1. if metal and c==GOLD else 0.)
+def sash(p,x0,hw,lo,off,paint): # a length of cloth over one shoulder, hanging down both sides
+    f=lambda P:np.where((armmask(P)[0]&(armmask(P)[1]>.10))|(P[...,1]>6.05),-1,np.minimum(hw-np.abs(P[...,0]-x0),P[...,1]-lo));p.wear(f,off,paint,smooth=6,fold=.05,over=True)
+def shoes(p,col,sole=(40,36,34)):
+    def s(m):c=arr(col,m);c=mixc(c,sole,(p.P[...,1]<-8.02)*1.);p.cloth(m,c,rough=90,weave=0)
+    p.wear(lambda P:np.minimum(-7.02-P[...,1],1),.13,s,smooth=45,fold=0);p.sandals(sole,None)
+def raghavan(): # the postman
+    p=Person('raghavan',1.70,(138,90,62),age=.72,weight=.52,muscle=.45,stub=.35,seed=31,brow=1.2,extra={'mouth-corner-puller':.35});P=p.P;KH=(176,140,84)
+    p.soften((CV[:,1]<-7.2)&(CV[:,2]>.55),60);p.fix()
+    p.wear(pants(1.86,1.35),lambda c:.11+.10*np.clip((.5-c[:,1])/6,0,1),lambda m:p.cloth(m,mixc(arr((150,116,68),m),(120,90,50),(p.N[...,0]*np.sign(P[...,0])>.97)*.6),rough=205),smooth=4,fold=.05)
+    def shirt(m):
+        fr=(P[...,2]>0)&(p.aw<.4);X,Y=np.abs(P[...,0]),P[...,1];c=arr(KH,m);c=mixc(c,(150,116,68),(fr&(np.abs(P[...,0]-.02)<.12))*1.);c=mixc(c,(70,44,24),((np.hypot(P[...,0]-.02,np.mod(Y,.62)-.31)<.05)&fr)*1.)
+        pk=fr&(np.abs(X-.62)<.34)&(np.abs(Y-3.75)<.42);c=mixc(c,(150,116,68),(pk&((np.abs(np.abs(X-.62)-.32)<.025)|(np.abs(np.abs(Y-3.75)-.40)<.025)|(np.abs(Y-3.98)<.025)))*1.);c=mixc(c,(168,24,30),((P[...,0]<0)&fr&(np.abs(X-.62)<.26)&(np.abs(Y-4.36)<.07))*1.);p.cloth(m,c,rough=205)
+    p.wear(top(.72,.85,.70,vneck=.85),loose(.13,.16,.24),shirt,smooth=5,fold=.06,over=True)
+    for s in(-1,1):p.tubep(p.at([[s*.10,5.05,.92],[s*.36,5.45,.74],[s*.66,5.88,.36],[s*.60,6.04,-.05],[0,6.08,-.30]])+[0,.02,.04],[.03,.09,.11,.10,.08],'spC',c=KH,rough=.85)
+    lv=p.v[(np.abs(CV[:,1]-1.05)<.2)&(ARMW<.2)&(np.arange(len(CV))<13380)];cx=(lv[:,2].min()+lv[:,2].max())/2;rx,rz=lv[:,0].max()+.24,(lv[:,2].max()-lv[:,2].min())/2+.24;yb=lv[:,1].mean();p.ring([0,yb,cx],1,.10,(66,36,18),'hips',sq=(rx,rz),seg=36,rough=.45);box(p,[0,yb,cx+rz+.06],.17,.13,.04,GOLD,'hips',rough=.3,metal=1.)
+    # the mail bag, its strap and a fistful of letters
+    for s in(-1,1):sash(p,s*.74,.11,2.1,.20,lambda m:p.cloth(m,(96,54,26),rough=120,weave=0))
+    zb=near(p,0,3.4,True)[2]-.52;box(p,[0,3.10,zb],.84,1.02,.34,(150,84,38),'spC',rough=.55);box(p,[0,3.60,zb-.06],.88,.56,.34,(120,64,28),'spC',rough=.5)
+    for s in(-1,1):box(p,[s*.42,2.92,zb-.40],.08,.34,.03,(70,38,18),'spC',rough=.5);box(p,[s*.42,2.86,zb-.44],.12,.10,.03,GOLD,'spC',rough=.3,metal=1.)
+    for k,cc in enumerate(((250,246,232),(214,226,244),(252,226,180),(250,246,232))):box(p,[-.48+.31*k,4.28+.10*(k%2),zb+.02-.07*(k%3)],.24,.30,.025,cc,'spC',rough=.9);box(p,[-.34+.31*k,4.44+.10*(k%2),zb-.01-.07*(k%3)],.05,.06,.025,(196,40,44),'spC',rough=.9)
+    shoes(p,(58,34,20));p.hair('m',lambda c,th:np.where(th<70,.10,lerp(.12,.05,(7.9-c[:,1])/.8)),clump=.02,tone=(92,90,88));tubetache(p,.30,.066,curl=.05)
+    y1,zc,rx,rz=crown_at(p);p.lathe([0,y1-.50,zc],[(.99,-.10),(1.02,.0),(1.02,.18),(1.16,.34),(1.14,.44),(.6,.56),(0,.58)],KH,'head',sq=(rx,rz*1.03),rough=.85);p.ring([0,y1-.44,zc],1.03,.07,(110,30,24),'head',sq=(rx,rz*1.03),seg=34,rough=.7)
+    a=np.linspace(-1.05,1.05,17);v=np.concatenate([[[np.sin(x)*rx*1.0,y1-.52,zc+np.cos(x)*rz*1.03] for x in a],[[np.sin(x)*rx*1.05,y1-.66-.05*np.cos(x),zc+np.cos(x)*rz*1.03+.50*np.cos(x*1.25)+.05] for x in a]]);p.prim(v,grid(2,17),(44,28,18),'head',rough=.35);p.ball([0,y1-.20,zc+rz*1.18],[.13,.13,.05],GOLD,'head',rough=.3,metal=1.);p.done()
+def kunjappan(): # the fisherman
+    p=Person('kunjappan',1.73,(104,64,42),age=.6,weight=.46,muscle=.92,stub=.9,seed=33,brow=1.25,extra={'mouth-corner-puller':.4});P=p.P
+    def lungi(X,Y,h):
+        c=arr((18,112,92),X);u,v=np.mod(X*16,1),np.mod(Y*6,1);c=mixc(c,(246,196,60),((u<.09)|(v<.09))*.95);c=mixc(c,(238,90,40),((np.abs(u-.5)<.10)|(np.abs(v-.5)<.10))*.75);return c,225.,0.
+    p.skirt(.95,-2.7,.62,.12,9,lungi,off=.18,bell=.9)
+    J=p.J;y1,zc,rx,rz=crown_at(p);OR=(238,120,40);W_=(246,236,214)
+    for i in range(3):p.tubep([[(.86-.05*i)*np.sin(a),y1-.55+.16*i+.07*np.sin(a*2+i*2),zc+(1.0-.05*i)*np.cos(a)] for a in np.linspace(0,2*np.pi,29)],.13,'head',c=[OR,W_,OR][i],seg=8,rough=.95)
+    p.lathe([0,y1-.40,zc],[(.82,0),(.76,.28),(.46,.50),(0,.58)],OR,'head',sq=(1,1.15),rough=.95);p.tubep([[-.55,y1-.45,zc-.78],[-.74,y1-.80,zc-1.0],[-.70,y1-1.35,zc-1.05]],[.12,.15,.19],'head',c=OR,seg=8,rough=.95)
+    # a towel over the shoulder, a shark tooth and a net slung behind
+    sash(p,.80,.40,2.3,.13,lambda m:p.cloth(m,mixc(mixc(arr(W_,m),OR,(np.abs(np.mod(P[...,0]*4.2,1)-.5)<.13)*1.),OR,(P[...,1]<2.75)*1.),rough=235));chain(p,1.15,.66,33,.055,[(40,26,20),(40,26,20),W_],metal=False)
+    p.lathe(near(p,0,4.66)+[0,0,.10],[(0,-.34),(.06,-.20),(.12,0),(.06,.05),(0,.06)],(250,246,232),'spC',seg=8,rough=.35)
+    for S_ in 'LR':p.ring((J[ID['hand'+S_]]*.88+J[ID['farm'+S_]]*.12),.20,.045,(196,60,40) if S_=='L' else (40,26,20),'farm'+S_,ax=0,rough=.8)
+    p.hair('m',lambda c,th:np.where(th<70,.12,lerp(.16,.06,(7.9-c[:,1])/.8)),clump=.05);beard(p,.07);tubetache(p,.27,.058);p.done()
+def anju(): # the nurse
+    p=Person('anju',1.63,(172,118,84),fem=1,age=.42,weight=.44,stub=0,seed=35,race=(.65,.2,.15),lip=(170,70,72),extra={'mouth-corner-puller':.5});P=p.P;W_=(242,246,250);BL=(38,104,190)
+    p.soften((CV[:,1]<-7.2)&(CV[:,2]>.55),60);p.fix()
+    p.wear(pants(1.86,1.3),lambda c:.10+.10*np.clip((.5-c[:,1])/6,0,1),lambda m:p.cloth(m,W_,rough=215),smooth=4,fold=.05)
+    p.skirt(1.35,-3.0,.30,.05,8,lambda X,Y,h:(border(X,Y,mixc(arr(W_,X),(214,222,232),(np.mod(X*16,1)<.05)*.7),BL,.90,.955),205.,0.),off=.11,bell=.6)
+    def bl(m):
+        a=armmask(P)[1];X,Y=np.abs(P[...,0]),P[...,1];fr=(P[...,2]>0)&(p.aw<.4);c=mixc(arr(W_,m),BL,((a>.60)&(p.aw>.4))*1.);nk=np.sqrt(P[...,0]**2+((Y-6.02)*1.15)**2+(P[...,2]-.12)**2);c=mixc(c,BL,((nk<1.06)&(p.aw<.4))*1.);c=mixc(c,(190,202,216),((np.hypot(P[...,0],np.mod(Y,.6)-.3)<.045)&fr)*1.)
+        pk=fr&(P[...,0]<0)&(np.abs(X-.60)<.28)&(np.abs(Y-3.3)<.30);c=mixc(c,(196,206,218),(pk&((np.abs(np.abs(X-.60)-.26)<.02)|(np.abs(Y-3.58)<.025)|(np.abs(Y-3.02)<.02)))*1.);p.cloth(m,c,rough=205)
+    p.wear(top(.72,1.0,.92),loose(.11,.13,.20),bl,smooth=10,fold=.03)
+    zf=chest(p,4.5,.5)+.22;lv=p.v[(np.abs(CV[:,1]-1.25)<.2)&(ARMW<.2)&(np.arange(len(CV))<13380)];p.ring([0,lv[:,1].mean(),(lv[:,2].min()+lv[:,2].max())/2],1.,.10,BL,'hips',sq=(lv[:,0].max()+.22,(lv[:,2].max()-lv[:,2].min())/2+.34),seg=36,rough=.6)
+    # stethoscope and name badge
+    ST=(40,44,54);pts=p.at([[0,6.02,-.42],[.50,5.95,-.10],[.62,5.60,.45]])+[0,.08,.02];p.tubep(np.concatenate([pts,[[.50,4.5,zf+.02],[.34,3.5,zf+.10],[.12,3.0,zf+.12]]]),.052,'spC',c=ST,seg=7,rough=.35);pts=p.at([[0,6.02,-.42],[-.50,5.95,-.10],[-.62,5.60,.45]])+[0,.08,.02];p.tubep(np.concatenate([pts,[[-.48,4.6,zf+.02],[-.40,3.9,zf+.06]]]),.052,'spC',c=ST,seg=7,rough=.35)
+    p.lathe([.10,2.92,zf+.10],[(0,0),(.15,.02),(.15,.08),(0,.10)],(206,212,222),'spB',tilt=1.5,seg=18,rough=.2,metal=1.);box(p,[.62,4.05,chest(p,4.05,.9)+.19],.20,.13,.02,(250,250,250),'spC',rough=.4);box(p,[.62,4.12,chest(p,4.05,.9)+.205],.20,.05,.02,BL,'spC',rough=.4)
+    shoes(p,(240,242,246),(200,206,214));bindi(p);p.hair('f',lambda c,th:np.where(c[:,1]>7.3,.11,.08),clump=.010);b=p.hv;q=np.array([0,7.45,b[:,2].min()-.06])
+    for k,r in enumerate((.32,.22,.11)):p.tubep([q+[r*np.cos(a),r*np.sin(a),-.05-.09*k] for a in np.linspace(0,2*np.pi,20)],.125,'head',tile='hair',seg=8)
+    y1,zc,rx,rz=b[:,1].max(),(b[:,2].min()+b[:,2].max())/2,b[:,0].max(),0;a=np.linspace(-1.15,1.15,19);top_=[[np.sin(x)*.80,y1+.40-.34*abs(x/1.15)**2.2,zc+.20+.10*np.cos(x)] for x in a];lo=[[np.sin(x)*.86,y1-.06-.42*abs(x/1.15)**2.,zc+.34+.18*np.cos(x)] for x in a];bk=[[np.sin(x)*.70,y1+.10-.36*abs(x/1.15)**2.,zc-.35] for x in a]
+    for A,B_,c in((lo,top_,W_),(top_,bk,W_)):p.prim(np.array(A+B_),grid(2,19),c,'head',rough=.8)
+    s1=[[x[0]*.985+l[0]*.015,l[1]*.55+x[1]*.45,(l[2]*.55+x[2]*.45)+.025] for l,x in zip(lo,top_)];p.tubep(s1[2:-2],.045,'head',c=BL,seg=6,rough=.7)
+    for s in(-1,1):e=p.v[(HEADW>.9)&(np.arange(len(p.v))<13380)&(CV[:,1]<7.1)&(CV[:,1]>6.95)&(s*CV[:,0]>.66)].mean(0)+[s*.05,-.02,0];p.ball(e,.06,GOLD,'head',rough=.25,metal=1)
+    p.ring(p.J[ID['handL']]*.86+p.J[ID['farmL']]*.14,.19,.05,(40,44,54),'farmL',ax=0,rough=.4);p.done()
+def archa(): # the kalari warrior
+    p=Person('archa',1.70,(158,104,70),fem=1,age=.46,weight=.42,muscle=.85,stub=0,seed=37,lip=(160,56,56),brow=1.1,extra={'mouth-corner-puller':.1});P=p.P;R_=(178,20,30);J=p.J
+    def kacha(m):
+        X=P[...,0];c=arr(R_,m);t=limb(P)['leg'];c=mixc(c,GOLD,((t>.80)&(t<.90)&(P[...,1]<.5))*1.);c=mixc(c,(246,238,220),((np.abs(np.mod(P[...,1]*2.6+np.abs(X)*1.4,1)-.5)<.05)&(P[...,1]<1.0))*.8);p.cloth(m,c,rough=190)
+    p.wear(pants(.92,1.4),lambda c:.12+.22*np.clip((.6-c[:,1])/3.4,0,1),kacha,smooth=3,fold=.07)
+    p.wear(top(.42,2.15,.98),lambda c:.08+.03*(c[:,1]<2.9),lambda m:p.cloth(m,mixc(arr(R_,m),GOLD,(((armmask(P)[1]>.34)&(p.aw>.4))|((p.aw<.4)&(P[...,1]<2.55))|((np.abs(P[...,0])<.07)&(P[...,2]>0)&(p.aw<.4)))*1.),rough=150),smooth=14,fold=.0)
+    lv=p.v[(np.abs(CV[:,1]-1.15)<.2)&(ARMW<.2)&(np.arange(len(CV))<13380)];cx=(lv[:,2].min()+lv[:,2].max())/2;rx,rz=lv[:,0].max()+.20,(lv[:,2].max()-lv[:,2].min())/2+.20;yb=lv[:,1].mean()
+    for k,(c,r) in enumerate((((246,238,220),.15),(GOLD,.09),((246,238,220),.15),(GOLD,.09))):p.ring([0,yb-.30+.21*k,cx],1,r,c,'hips',sq=(rx,rz),seg=36,rough=.35 if k%2 else .9,metal=1. if k%2 else 0.)
+    for s in(-.16,.14):p.tubep([[s,yb-.2,cx+rz+.06],[s*1.4,yb-1.0,cx+rz+.20],[s*1.9,yb-2.1,cx+rz+.16],[s*2.1,yb-2.9,cx+rz+.10]],[.10,.15,.17,.19],'hips',c=(246,238,220) if s<0 else R_,seg=7,rough=.9)
+    for S_ in 'LR':
+        a,b=J[ID['uarm'+S_]],J[ID['farm'+S_]];p.ring(a*.55+b*.45,.34,.06,GOLD,'uarm'+S_,ax=0,rough=.28,metal=1.);h,f=J[ID['hand'+S_]],J[ID['farm'+S_]]
+        for k in range(3):p.ring(h*(.90-.07*k)+f*(.10+.07*k),.20+.012*k,.04,GOLD,'farm'+S_,ax=0,rough=.28,metal=1.)
+        q=J[ID['foot'+S_]]
+        for i in range(12):a_=i/12*2*np.pi;p.ball(q+[.36*np.cos(a_),.30,.38*np.sin(a_)-.05],.065,GOLD,'lleg'+S_,seg=6,rough=.3,metal=1.)
+    # a curved sword in the right hand and a bossed round shield slung on her back
+    h=J[ID['handR']]+(J[ID['handR']]-J[ID['farmR']])*.18;pts=[h+[0,0,-.30+.0],h+[0,0,.38]];p.tubep(pts,.085,'handR',c=(70,36,18),seg=8,rough=.6);p.ball(h+[0,0,-.38],.13,GOLD,'handR',rough=.25,metal=1.);box(p,h+[0,0,.42],.07,.30,.06,GOLD,'handR',rough=.25,metal=1.)
+    n=15;V=[];
+    for i in range(n):
+        t=i/(n-1);z=.46+t*3.3;y=.55*t**2;w=.20*(1+.35*np.sin(t*3.0))*(1-max(0,t-.86)/.14*.98);V+=[h+[.035,y-w,z],h+[.035,y+w*.5,z],h+[-.035,y+w*.5,z],h+[-.035,y-w,z]]
+    T=[]
+    for i in range(n-1):
+        for a_ in range(4):b_=(a_+1)%4;T+=[[i*4+a_,i*4+b_,i*4+4+b_],[i*4+a_,i*4+4+b_,i*4+4+a_]]
+    p.prim(np.array(V),np.array(T),(226,232,240),'handR',rough=.22,metal=.25)
+    q=near(p,0,3.45,True)+[0,0,-.02];out=np.array([0,0,-1.])
+    U,S3,_=np.linalg.svd(out[None].T);e1,e2=U[:,1],U[:,2];prof=[(0,.34),(.16,.32),(.22,.22),(.62,.16),(.70,.20),(.78,.15),(1.02,.02),(1.06,.05),(1.10,.0),(1.02,-.04)];cols=[GOLD,GOLD,R_,GOLD,GOLD,R_,GOLD,GOLD,(90,50,24)]
+    for k in range(len(prof)-1):
+        v=[];m=36
+        for (r,o) in prof[k:k+2]:v+=[q+out*(.30+o)+e1*r*np.cos(x)+e2*r*np.sin(x) for x in np.linspace(0,2*np.pi,m)]
+        p.prim(np.array(v),grid(2,m),cols[k],'spC',rough=.3 if cols[k]==GOLD else .6,metal=1. if cols[k]==GOLD else 0.)
+    for i in range(8):a_=i/8*2*np.pi;p.ball(q+out*.49+e1*.45*np.cos(a_)+e2*.45*np.sin(a_),.055,GOLD,'spC',seg=6,rough=.25,metal=1.)
+    bindi(p,.034);p.hair('f',lambda c,th:np.where(c[:,1]>7.3,.10,.07),clump=.012);braid(p);y1,zc,rx,rz=crown_at(p);p.tubep([[np.sin(a)*(rx+.10),y1-.56+.10*np.cos(a),zc+np.cos(a)*(rz+.10)] for a in np.linspace(0,2*np.pi,33)],.075,'head',c=R_,seg=7,rough=.8);p.ball([0,y1-.44,zc+rz+.15],[.10,.13,.05],GOLD,'head',rough=.25,metal=1.);jewels(p,bang=(GOLD,));p.done()
+def maveli(): # the king who comes home for Onam
+    p=Person('maveli',1.76,(162,108,74),age=.68,weight=.96,muscle=.5,stub=0,seed=39,brow=1.3,extra={'stomach-pregnant-incr':1.0,'stomach-tone-decr':.5,'mouth-corner-puller':.7});P=p.P;J=p.J;W_=(250,244,226);R_=(176,18,40)
+    def mundu(X,Y,h):
+        c=arr(W_,X);c=border(X,Y,c,GOLD,.84,.985);c=border(X,Y,c,R_,.885,.935);d=((np.mod(X*40,1)-.5)**2+((Y-.91)*14)**2)<.10;c=mixc(c,GOLD,d*1.);c=mixc(c,GOLD,((np.mod(X*20,1)-.5)**2+((np.mod(Y*9,1)-.5)*.8)**2<.010)*(Y<.8)*1.);return c,190.,np.where((Y>.84)&(Y<.985),150,0)
+    p.skirt(1.05,-6.3,.9,.12,12,mundu,off=.20,lower=.55,bell=.8)
+    lv=p.v[(np.abs(CV[:,1]-.95)<.2)&(ARMW<.2)&(np.arange(len(CV))<13380)];cx=(lv[:,2].min()+lv[:,2].max())/2;rx,rz=lv[:,0].max()+.26,(lv[:,2].max()-lv[:,2].min())/2+.34;yb=lv[:,1].mean()
+    for k,(c,r) in enumerate(((R_,.15),(GOLD,.11))):p.ring([0,yb-.12+.22*k,cx],1,r,c,'hips',sq=(rx,rz),seg=40,rough=.3 if k else .8,metal=1.*k)
+    p.lathe([0,yb-.02,cx+rz+.05],[(0,0),(.34,.02),(.36,.08),(.18,.16),(0,.20)],GOLD,'hips',tilt=1.5,seg=22,rough=.25,metal=1.);p.ball([0,yb-.02,cx+rz+.24],[.13,.13,.07],(200,20,44),'hips',rough=.12)
+    for s in(-1,1):
+        def silk(m,s=s):X=np.abs(P[...,0]-s*.86);c=arr(R_,m);e=(X>.24)|(P[...,1]<1.5);c=mixc(c,GOLD,e*1.);d=((np.mod(P[...,0]*3.2,1)-.5)**2+(np.mod(P[...,1]*3.2,1)-.5)**2<.03)&~e;c=mixc(c,GOLD,d*1.);p.cloth(m,c,rough=130,metal=(e|d)*130.)
+        sash(p,s*.86,.36,1.0,.14,silk)
+    chain(p,1.0,.56,31,.066,[GOLD]);chain(p,1.7,.60,35,.062,[(200,20,44),GOLD]);chain(p,2.45,.58,41,.066,[GOLD])
+    p.ball(near(p,0,3.20)+[0,0,.08],[.20,.24,.09],GOLD,'spC',rough=.25,metal=1.);p.ball(near(p,0,3.20)+[0,0,.15],[.11,.14,.07],(20,150,90),'spC',rough=.1)
+    for S_ in 'LR':
+        a,b=J[ID['uarm'+S_]],J[ID['farm'+S_]];p.ring(a*.5+b*.5,.46,.085,GOLD,'uarm'+S_,ax=0,rough=.25,metal=1.);h,f=J[ID['hand'+S_]],J[ID['farm'+S_]]
+        for k in range(3):p.ring(h*(.90-.07*k)+f*(.10+.07*k),.25+.012*k,.055,[GOLD,R_,GOLD][k],'farm'+S_,ax=0,rough=.25,metal=1.-(k==1))
+    p.sandals((120,60,20),(200,150,40));p.setc(arr((236,196,70),p.hw),np.clip(sum(np.exp(-((P[...,1]-(7.78+.075*k))/.016)**4) for k in range(3)),0,1)*(np.abs(P[...,0])<.34)*p.hw*(P[...,2]>.6));bindi(p,.05,(190,20,34))
+    p.hair('m',lambda c,th:.20+0*th,curl=.05,curlf=5.);tubetache(p,.40,.085,curl=.30)
+    y1,zc,rx,rz=crown_at(p);y0=y1-.66;pr=lambda q,c,m=1.:p.lathe([0,y0,zc],q,c,'head',seg=34,sq=(rx*1.12,rz*1.10),rough=.25 if m else .5,metal=m)
+    pr([(1.0,-.08),(1.06,0),(1.06,.20),(1.0,.26)],GOLD);pr([(1.0,.26),(1.03,.40),(.96,.55)],R_,0.);pr([(.96,.55),(1.02,.63),(.90,.80)],GOLD);pr([(.88,.80),(.86,.98),(.74,1.12)],(20,120,70),0.);pr([(.74,1.12),(.78,1.20),(.60,1.42)],GOLD);pr([(.58,1.42),(.54,1.58),(.40,1.72)],R_,0.);pr([(.40,1.72),(.42,1.80),(.20,2.05),(.22,2.14),(0,2.42)],GOLD)
+    for i in range(11):
+        a=(i-5)/5*1.25;h_=.62-.34*abs(i-5)/5;q=np.array([np.sin(a)*rx*1.16,y0+.16,zc+np.cos(a)*rz*1.15]);p.lathe(q,[(0,-.1),(.15,0),(.17,h_*.4),(.09,h_*.8),(0,h_)],GOLD,'head',seg=10,rough=.25,metal=1.);p.ball(q+[np.sin(a)*.14,h_*.34,np.cos(a)*.14],.065,[(200,20,44),(20,150,90)][i%2],'head',seg=7,rough=.1)
+    for i in range(30):a=i/30*2*np.pi;p.ball([rx*1.20*np.cos(a),y0+.05,zc+rz*1.18*np.sin(a)],.05,(252,248,238),'head',seg=6)
+    for s in(-1,1):p.lathe([s*(rx+.16),7.0+y1-CV[(HEADW>.95)][:,1].max(),zc+.10],[(0,.10),(.10,.06),(.17,-.10),(.15,-.24),(0,-.28)],GOLD,'head',seg=14,rough=.25,metal=1.)
+    p.done()
+def neeli(): # the yakshi of Kalliyankadu
+    p=Person('neeli',1.72,(204,186,178),fem=1,age=.42,weight=.36,stub=0,seed=41,race=(.6,.2,.2),lip=(150,8,22),brow=1.15,cheek=.3,extra={'mouth-corner-puller':.25});P=p.P;K=(244,246,250);SV=(186,198,216)
+    def sari(X,Y,h):c=arr(K,X);c=border(X,Y,c,SV,.90,.985);c=mixc(c,(222,228,238),(np.mod(Y*40,1)<.06)*.5);return c,160.,np.where((Y>.90)&(Y<.985),170,0)
+    x,y=np.abs(P[...,0]),P[...,1];p.setc(arr((16,8,12),x),np.clip(sm(1.2,.9,np.hypot((x-.30)/.25,(y-7.475)/.12))*(np.hypot((x-.292)/.135,(y-7.468)/.058)>1.0)*.92+np.exp(-((y-7.50-.16*(x-.42))/.03)**2)*(x>.40)*(x<.62),0,1)*p.hw*(P[...,2]>.5))
+    p.skirt(1.35,-6.6,1.15,.11,13,sari,off=.13,lower=.65,bell=.9);p.wear(top(.62,1.5,.98),lambda c:.07+.02*(c[:,1]<2.4),lambda m:p.cloth(m,mixc(arr(K,m),SV,((armmask(P)[1]>.52)&(p.aw>.4))*1.),rough=130,metal=((armmask(P)[1]>.52)&(p.aw>.4))*150.),smooth=16,fold=.0)
+    pallu(p,K,SV,(150,164,188),False);bindi(p,.055,(190,6,20));p.hair('f',lambda c,th:np.where(c[:,1]>7.3,.15,.12),clump=.02)
+    # hair that falls loose past the waist, in soft locks that trail behind
+    hb=p.hv;zb=hb[:,2].min();y1=hb[:,1].max();zc=(hb[:,2].min()+hb[:,2].max())/2;rx=hb[:,0].max();p.tails=[[0,6.9,zb-.05],[0,4.7,zb-.30],[0,2.4,zb-.45]];p.tailp='head';rg=np.random.RandomState(4);nb=len(B)
+    for i in range(44):
+        a=(i/43-.5)*2*1.35;ly=i%3;q=[];w=[];L=7.2+rg.rand()*1.3-.9*abs(a);ph=rg.rand()*6
+        for k in range(13):
+            t=k/12;fall=min(1,t*4.5);x=np.sin(a)*(rx*.99+.05*ly+.42*np.sin(min(1,t*1.6)*1.57)*abs(np.sin(a))*1.2);z=zc-np.cos(a)*(zc-zb+.03+.07*ly)*(1-.0*t)-.30*np.sin(min(1,t*2.4)*1.57)*np.cos(a)-.22*t;y=y1-.55-.10*ly-t*L+(.18 if k==0 else 0);q.append([x+.07*np.sin(t*9+ph)*t,y,z+.06*np.cos(t*8+ph)*t]);u=np.zeros(nb+3)
+            if y>6.75:u[ID['head']]=1
+            else:
+                g=np.clip((6.75-y)/1.9,0,2.999);m_=int(g);fq=np.clip((g-m_)*1.,0,1);u[nb+m_]=1-.5*fq*(m_<2);u[nb+min(2,m_+1)]+=.5*fq*(m_<2)
+            w.append(u/u.sum())
+        p.tubep(np.array(q),[.13*(.75+.5*np.sin(np.clip(.15+t_/12*.75,0,1)*np.pi))*(1-.80*(t_/12)**3) for t_ in range(13)],'head',tile='hair',seg=7,w=np.array(w))
+    for i in range(30):a=i/30*2*np.pi;p.ball([np.sin(a)*(rx+.13),y1-.44+.12*np.cos(a),zc+np.cos(a)*((hb[:,2].max()-zb)/2+.12)],.085,(250,250,246),'head',seg=5,rough=.8)
+    jewels(p,neck=True,bang=((214,222,236),(214,222,236)));p.done()
 if __name__=='__main__':
     for n in sys.argv[1].split(','):globals()[n]()

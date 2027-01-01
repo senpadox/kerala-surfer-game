@@ -31,7 +31,7 @@ then go to http://localhost:8000. It needs the internet for the Three.js library
 
 ## The tea shop
 
-Spend the coins you collect on runners, boards with their own tricks, longer power-ups, permanent skills and one-off extras. There is no real money in the game. Pickups glow by rarity: green for common, blue for rare, purple for epic and gold for legendary.
+Spend the coins you collect on fourteen runners, three of them with a power of their own, boards with their own tricks, longer power-ups, permanent skills and one-off extras. There is no real money in the game. Pickups glow by rarity: green for common, blue for rare, purple for epic and gold for legendary.
 
 ## The leaderboard
 

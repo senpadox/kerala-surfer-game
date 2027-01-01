@@ -322,11 +322,18 @@ function vallam(b) { // snake-boat hoverboard
 const CHARS = [
   { id: 'unni', name: 'Unni', ml: 'ഉണ്ണി', from: 'Football-mad kid from Malappuram', price: 0 },
   { id: 'ammu', name: 'Ammu', ml: 'അമ്മു', from: 'Dancer from Palakkad in her pattu pavada', price: 0 },
-  { id: 'mohanan', name: 'Mohanan chettan', ml: 'മോഹനൻ ചേട്ടൻ', from: 'Folds his mundu and means business, Thrissur', price: 150 },
-  { id: 'devi', name: 'Devi teacher', ml: 'ദേവി ടീച്ചർ', from: 'Never late to class, Thiruvananthapuram', price: 300 },
-  { id: 'gurpreet', hat: 0.25, name: 'Gurpreet', ml: 'ഗുർപ്രീത്', from: 'Bhangra star on a Kerala holiday, Punjab', price: 500 },
-  { id: 'rukmini', hat: 0.6, name: 'Rukmini', ml: 'രുക്മിണി', from: 'Balances a pot at full sprint, Rajasthan', price: 700 },
-  { id: 'puli', hat: 0.1, name: 'Puli', ml: 'പുലി', from: 'Pulikali tiger dancer on Swaraj Round, Thrissur', price: 1000 },
-  { id: 'ashan', hat: 0.6, name: 'Kathakali Ashan', ml: 'കഥകളി ആശാൻ', from: 'Left the stage mid-show, Cheruthuruthy', price: 1500 },
+  { id: 'mohanan', name: 'Mohanan chettan', ml: 'മോഹനൻ ചേട്ടൻ', from: 'Folds his mundu and means business, Thrissur', price: 600 },
+  { id: 'raghavan', hat: .1, name: 'Postman Raghavan', ml: 'പോസ്റ്റ്മാൻ രാഘവൻ', from: 'Your letter is coming, just very fast. Kottayam', price: 900 },
+  { id: 'devi', name: 'Devi teacher', ml: 'ദേവി ടീച്ചർ', from: 'Never late to class, Thiruvananthapuram', price: 1300 },
+  { id: 'kunjappan', hat: .1, name: 'Kunjappan', ml: 'കുഞ്ഞപ്പൻ', from: 'Fisherman who outran the tide, Vizhinjam', price: 1800 },
+  { id: 'gurpreet', hat: .25, name: 'Gurpreet', ml: 'ഗുർപ്രീത്', from: 'Bhangra star on a Kerala holiday, Punjab', price: 2400 },
+  { id: 'anju', hat: .05, name: 'Nurse Anju', ml: 'നഴ്സ് അഞ്ജു', from: 'Night shift done, still sprinting. Ernakulam', price: 3000 },
+  { id: 'rukmini', hat: .6, name: 'Rukmini', ml: 'രുക്മിണി', from: 'Balances a pot at full sprint, Rajasthan', price: 3800 },
+  { id: 'puli', hat: .1, name: 'Puli', ml: 'പുലി', from: 'Pulikali tiger dancer on Swaraj Round, Thrissur', price: 5000 },
+  { id: 'ashan', hat: .6, name: 'Kathakali Ashan', ml: 'കഥകളി ആശാൻ', from: 'Left the stage mid-show, Cheruthuruthy', price: 7000 },
+  // the three with a power of their own; game.js looks at power.id
+  { id: 'archa', name: 'Archa', ml: 'ആർച്ച', from: 'Kalari warrior from Vadakara', price: 10000, power: { id: 'slash', icon: 'sword', name: 'Sword', does: 'Cuts through the first small thing in her way, again every 9 seconds', wait: 9 } },
+  { id: 'maveli', hat: .7, name: 'Maveli', ml: 'മാവേലി', from: 'The king who comes home for Onam', price: 14000, power: { id: 'gold', icon: 'crown', name: 'Royal gold', does: 'Every coin is worth two' } },
+  { id: 'neeli', name: 'Neeli', ml: 'നീലി', from: 'The yakshi of Kalliyankadu', price: 20000, power: { id: 'ghost', icon: 'ghost', name: 'Ghost', does: 'Passes straight through one crash, again every 40 seconds', wait: 40 } },
 ];
 

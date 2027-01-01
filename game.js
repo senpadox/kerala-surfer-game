@@ -12,6 +12,7 @@ try {
     const was = ['kovalam', 'alappuzha', 'kochi', 'munnar', 'thrissur', 'bekal'], now = i => Math.max(0, ZONES.findIndex(z => z.id === was[i])); save.reach = now(old.reach); save.from = now(old.from || 0); }
 } catch {}
 save.route = 12; for (const [k, v] of [['decks', ['vallam']], ['deck', 'vallam'], ['up', {}], ['skills', []], ['starts', 0], ['tabs', 0]]) if (save[k] === undefined) save[k] = v; // what the shop sells
+const power = () => CHARS.find(c => c.id === save.who)?.power; // only three runners have one
 const has = k => save.skills.includes(k), ride = () => BOARDS.find(b => b.id === save.deck) || BOARDS[0], lasts = k => PN[k][2] * (1 + .2 * (save.up[k] || 0)) * (k === 'board' ? ride().time || 1 : 1);
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 
@@ -97,7 +98,7 @@ const glow = new THREE.Mesh(new THREE.SphereGeometry(1.25, 18, 12), new THREE.Me
 
 function clearWorld() { objs.forEach(o => drop(o.m)); picks.forEach(o => drop(o.m)); tiles.forEach(o => drop(o.m)); props.forEach(o => drop(o.m)); objs = []; picks = []; tiles = []; props = []; coinsL = []; }
 function reset(from) {
-  clearWorld(); start = dist = from * ZL; Object.assign(pl, { x: 0, y: 0, vy: 0, lane: 0, from: 0, slide: 0, ground: true, near: 3.6, inv: 0, chain: 0, lean: 0 }); for (const k in pow) pow[k] = 0;
+  clearWorld(); start = dist = from * ZL; Object.assign(pl, { x: 0, y: 0, vy: 0, lane: 0, from: 0, slide: 0, ground: true, near: 3.6, inv: 0, chain: 0, lean: 0, cool: 0 }); for (const k in pow) pow[k] = 0;
   score = coins = runT = 0; bill = has('friend') ? 25 : 50; speed = 17; spawnD = dist + 48; way = 0; tileD = dist - TL; propD = [dist - 12, dist - 6, dist - 20, dist - 14]; propI = propI.map((_, i) => i + (rnd(3) | 0)); marks = []; markZ = Math.floor(dist / ZL) * ZL; banked = 0; powD = dist + 150; zone = -1; paint(1);
   fill();
 }
@@ -220,13 +221,14 @@ let shake = 0, why = '';
 const WHY = { bus: 'That bus was not going to stop', auto: 'Autorickshaw wins', elephant: 'The elephant did not even notice', arch: 'Caught in the garlands', cow: 'The cow was here first', pothole: 'Classic pothole', barricade: 'It did say go slow', crates: 'Coconuts everywhere', ramp: 'Mind the plank' };
 function crash(o, caught) {
   if (pow.board) { pow.board = 0; pl.inv = 1.6; shake = .4; Sound.play('bump'); burst(pl.x, pl.y + .5, 24, [0x7a4526, 0xffcf2b, 0xc58b2c], 6); if (o) shove(o); toast('Board gone', 'It took the hit for you'); return; }
+  if (!pl.cool && power()?.id === 'ghost') { pl.cool = power().wait; pl.inv = 2.4; pl.near = 0; shake = .2; Sound.play('zone'); burst(pl.x, pl.y + 1, 40, [0xffffff, 0xbcd0ff, 0x8a7bd0], 6); toast('Gone!', 'Straight through, like a ghost'); return; }
   mode = 'crash'; crashT = 0; why = caught ? 'Vasu chettan caught you' : WHY[o.kind] || 'Ouch'; shake = .6; Sound.play('crash'); Sound.music(false); burst(pl.x, pl.y + 1, 22, [0xffffff, 0xffcf2b, 0xd3202a], 6); act = null; pl.near = 9; document.body.classList.remove('running');
 }
 let crashT = 0; const shove = o => { o.fly = { vx: rnd(-9, 9), vy: rnd(9, 14), vz: -14, r: rnd(-6, 6) }; };
 function runStep(dt) {
   runT += dt; speed = Math.min(37, 17 + runT * .14); const v = speed * (pow.chaya ? 1.55 : pow.kuda ? 1.35 : 1); dist += v * dt; score += v * dt * mult() * (pow.sadya ? 2 : 1); bump('dist', Math.floor(dist - start));
   for (const k in pow) if (pow[k]) { pow[k] = Math.max(0, pow[k] - dt); if (!pow[k] && (k === 'kuda' || k === 'chaya')) pl.inv = 1.4; }
-  pl.inv = Math.max(0, pl.inv - dt); pl.near = Math.max(0, pl.near - dt); pl.slide = Math.max(0, pl.slide - dt); pl.chainT -= dt; if (pl.want) pl.want = Math.max(0, pl.want - dt);
+  pl.inv = Math.max(0, pl.inv - dt); pl.near = Math.max(0, pl.near - dt); pl.cool = Math.max(0, pl.cool - dt); pl.slide = Math.max(0, pl.slide - dt); pl.chainT -= dt; if (pl.want) pl.want = Math.max(0, pl.want - dt);
   const tx = pl.lane * LANE, sx = (LANE / .135) * dt; pl.x += clamp(tx - pl.x, -sx, sx); pl.lean *= Math.exp(-7 * dt);
   // the ground under the feet: road, ramp or roof
   let gnd = 0; for (const o of objs) if (!o.fly && (o.kind === 'bus' || o.kind === 'ramp' || o.kind === 'auto') && Math.abs(o.x - pl.x) < o.w / 2 + .2 && Math.abs(o.d - dist) < o.len / 2 + .15) { const t = topAt(o, dist + .15); if (t <= pl.y + .5) gnd = Math.max(gnd, t); }
@@ -243,12 +245,13 @@ function runStep(dt) {
     if (pow.chaya) { shove(o); shake = .2; Sound.play('bump'); burst(pl.x, 1, 10, [0xffcf2b, 0xff7a1a]); continue; }
     if (pl.inv > 0) { if (LOW[o.kind] || o.kind === 'arch') o.hit = 1; else pl.inv = Math.max(pl.inv, .12); continue; }
     if (LOW[o.kind] && pow.board && ride().smash) { o.hit = 1; shove(o); shake = .15; Sound.play('bump'); burst(pl.x, 1, 14, [0xff3a0a, 0xffc21f]); continue; }
+    if (LOW[o.kind] && !pl.cool && power()?.id === 'slash') { o.hit = 1; shove(o); pl.cool = power().wait; pl.inv = .3; shake = .12; Sound.play('clang'); burst(pl.x, pl.y + 1, 22, [0xffffff, 0xcfe4ff, 0xd3202a], 7); toast('Slash!', 'Ready again in 9 seconds'); continue; }
     if (LOW[o.kind]) { o.hit = 1; shove(o); if (o.kind === 'cow' || o.kind === 'pothole') o.fly = null; stumble(o); if (mode !== 'run') return; continue; }
     const front = dz < (v - o.v) * dt + .35; if ((!front || ox < .32) && pl.lane !== pl.from && Math.abs(pl.x - tx) > .02) { const back = pl.from; pl.from = pl.lane; pl.lane = back; pl.lean = -pl.lean; stumble(o); if (mode !== 'run') return; pl.inv = Math.max(pl.inv, .5); continue; }
     crash(o); if (mode !== 'run') return;
   }
   // coins and pickups
-  const drift = has('nose') || pow.board && ride().pull, worth = pow.board && ride().gold || 1;
+  const drift = has('nose') || pow.board && ride().pull, worth = (pow.board && ride().gold || 1) + (power()?.id === 'gold' ? 1 : 0);
   for (const c of coinsL) { if (c.got) continue; const dz = c.d - dist; if (dz < 15 && dz > -2 && (pow.magnet || drift && dz < 7 && Math.abs(c.x - pl.x) < 2.9)) { const k = Math.min(1, 9 * dt); c.x += (pl.x - c.x) * k; c.y += (pl.y + .9 - c.y) * k; c.d += (dist - c.d) * k * .8; }
     if (Math.abs(c.d - dist) < .8 && Math.abs(c.x - pl.x) < .75 && c.y > pl.y - .4 && c.y < pl.y + 2.1) { c.got = 1; coins += worth; score += 5 * mult(); pl.chain = pl.chainT > 0 ? pl.chain + 1 : 0; pl.chainT = .5; Sound.play('coin', Math.floor(pl.chain / 2)); if (coins % 2) burst(c.x, c.y, 3, [0xffe680, 0xffc21f], 2.5); bump('coins', 1); } }
   for (const p of picks) if (!p.got && Math.abs(p.d - dist) < 1 && Math.abs(p.x - pl.x) < 1 && p.y > pl.y - .8 && p.y < pl.y + 2.2) { p.got = 1; p.m.visible = false; grab(p.kind); }
@@ -393,16 +396,17 @@ addEventListener('resize', size);
 let sheet = null, tt; const body = document.body, num = n => Math.floor(n).toLocaleString('en-IN');
 function toast(a, b, big, r) { $('toast').dataset.r = r || ''; $('toastR').textContent = r ? RARITY[r][0] : ''; $('toastA').textContent = a; $('toastB').textContent = b; const t = $('toast'); t.className = big ? 'on big' : 'on'; clearTimeout(tt); tt = setTimeout(() => { t.className = ''; }, big ? 2400 : 1700); }
 let st; function spot(en, ml) { $('spotA').textContent = ml || ''; $('spotB').textContent = en; $('spot').className = 'on'; clearTimeout(st); st = setTimeout(() => { $('spot').className = ''; }, 3600); }
-let hc = 0, powH = ''; function hud(now) {
+let hc = 0, powH = '', skH = '-'; function hud(now) {
   if (!now && hc++ % 6) return; if (runT > 7) $('boost').hidden = true; $('score').textContent = num(score); $('mult').textContent = '×' + mult() * (pow.sadya ? 2 : 1); $('cash').textContent = num(coins); $('boards').textContent = save.boards; $('ride').disabled = save.boards < 1 || pow.board > 0;
   const z = ZONES[(zi(dist) + 1) % NZ], left = ZL - dist % ZL; $('next').textContent = `${z.name} in ${Math.ceil(left / 10) * 10} m`; $('nextbar').style.width = (100 - left / ZL * 100) + '%';
+  const pw = power(), sk = pw ? `<svg class="i"><use href="#i-${pw.icon}"/></svg><b>${pl.cool ? Math.ceil(pl.cool) : pw.wait ? 'Ready' : '×2'}</b>` : ''; if (sk !== skH) { $('skill').innerHTML = skH = sk; $('skill').hidden = !sk; $('skill').classList.toggle('cold', pl.cool > 0); }
   const ph = Object.keys(pow).filter(k => pow[k] > 0).map(k => `<div><svg class="i"><use href="#i-${k === 'board' ? 'boat' : k}"/></svg><b>${PN[k][0]}</b><i style="width:${Math.min(100, pow[k] / lasts(k) * 100)}%"></i></div>`).join(''); if (ph !== powH) $('pow').innerHTML = powH = ph;
 }
 const label = (id, t) => { const b = $(id); b.querySelector('.t').textContent = t; b.classList.toggle('long', t.length > 14); }; // buttons keep their icon
 let ci = Math.max(0, CHARS.findIndex(c => c.id === save.who));
 function turn(s) { ci = (ci + s + CHARS.length) % CHARS.length; const c = CHARS[ci]; if (save.owned.includes(c.id)) { save.who = c.id; store(); } $('cfrom').classList.add('wait'); setHero(c.id); Sound.play('tap'); menuUI(); }
 function menuUI() {
-  const c = CHARS[ci], own = save.owned.includes(c.id); $('cname').textContent = c.name; $('cml').textContent = c.ml; $('cfrom').textContent = c.from; $('purse').textContent = num(save.coins); $('best').textContent = num(save.best);
+  const c = CHARS[ci], own = save.owned.includes(c.id); $('cname').textContent = c.name; $('cml').textContent = c.ml; $('cfrom').textContent = c.from; $('cpow').innerHTML = c.power ? `<svg class="i"><use href="#i-${c.power.icon}"/></svg><span>${c.power.does}</span>` : ''; $('cpow').hidden = !c.power; $('purse').textContent = num(save.coins); $('best').textContent = num(save.best);
   label('go', own ? 'Run' : save.coins >= c.price ? `Unlock for ${num(c.price)} coins` : `${num(c.price - save.coins)} more coins to unlock`); $('go').disabled = !own && save.coins < c.price; $('where').textContent = own ? `From ${ZONES[save.from].name}` : ''; $('go').className = `main ${own ? 'g' : 'y'}${own ? '' : ' long'}`; for (const id of ['sound', 'sound2']) { label(id, save.mute ? 'Muted' : 'Sound'); $(id).classList.toggle('off', save.mute); $(id).classList.toggle('y', !save.mute); } const gx = save.gfx === 'auto' ? 'Auto' : QUAL[save.gfx].name; label('gfx', gx); $('gfx').setAttribute('aria-label', 'Graphics: ' + gx); label('gfx2', 'Graphics: ' + gx);
   $('chip').hidden = !software;
   $('dots').innerHTML = CHARS.map((x, i) => `<i class="${i === ci ? 'on' : ''}${save.owned.includes(x.id) ? ' own' : ''}"></i>`).join('');

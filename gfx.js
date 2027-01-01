@@ -81,7 +81,7 @@ const LITE_LIGHT = kind => `
   lit += mix(hemisphereLights[0].groundColor, hemisphereLights[0].skyColor, up) + 3.1416 * ${kind === 'GROUND' ? '.3' : '.55'} * mix(hemisphereLights[0].groundColor * .22, uSky, up);
   reflectedLight.directDiffuse = base * lit * RECIPROCAL_PI;
   float gl = 1. - roughnessFactor; reflectedLight.indirectSpecular = spec * uSky * (.25 + .75 * gl) + uSky * (gl * gl * .5) * pow(1. - nv, 4.);
-  if (gl > .3) { float e = exp2(3. + gl * 7.); reflectedLight.directSpecular = spec * Lc * sh * pow(saturate(dot(normal, normalize(Ls + Vd))), e) * (e + 2.) * .06; }
+  if (gl > .3) { float e = exp2(3. + gl * 7.); reflectedLight.directSpecular = spec * Lc * sh * pow(saturate(dot(normal, normalize(Ls + Vd))), e) * (e + 2.) * .06 * smoothstep(.3, .62, gl); } // eased in, or skin and cloth that hover round the limit look blotchy
   ${kind === 'HUMAN' ? 'reflectedLight.directSpecular += (uSky * .5 + Lc * .3) * pow(1. - nv, 3.2) * (.25 + .75 * smoothstep(-.5, .7, normal.y)) * .32;' : ''}`;
 const lighten = (s, kind, extra = '') => { for (const [a, c] of [['#include <lights_physical_fragment>', ''], ['#include <lights_fragment_begin>', LITE_LIGHT(kind) + extra], ['#include <lights_fragment_maps>', ''], ['#include <lights_fragment_end>', '']]) { if (!s.fragmentShader.includes(a)) console.warn('shader hook missing', a); s.fragmentShader = s.fragmentShader.replace(a, c); } };
 
