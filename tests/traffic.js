@@ -1,0 +1,10 @@
+// How busy is the road, and can it always be passed? node traffic.js
+// Counts what is laid down in each stretch, then looks for a way through with a player who needs half a second between moves.
+require('./lib')(300,500,async p=>{console.log(await p.evaluate(()=>{const o=ottam,out=[];window.requestAnimationFrame=()=>0;o.post.render=()=>{};o.s.save.seen=true;document.getElementById('go').click();const LOW={barricade:1,crates:1,cow:1,pothole:1,arch:1};const C={};let stuck=0,tried=0;const where=[];
+for(let run=0;run<14;run++){document.getElementById('again').click();const seen=new Set();let all=[];const t0=o.s.dist;let n=0;while(o.s.dist-t0<3000&&n++<12000){o.s.pl.inv=9;o.s.pl.near=0;o.s.pow.kuda=9;o.frame(1/20);for(const q of o.s.objs)if(!seen.has(q)){seen.add(q);all.push({k:q.kind,d:q.d-t0,l:q.lane,v:q.v,len:q.len})}}
+for(const q of all){const b=q.d<700?'0-700 m':q.d<1700?'700-1700 m':'1700-3000 m';(C[b]=C[b]||{bus:0,moving:0,all:0});C[b].all++;if(q.k==='bus'){C[b].bus++;if(q.v)C[b].moving++}}
+// way through: time steps, lanes, and a pause after each lane change
+const sp=d=>Math.min(37,Math.sqrt(17*17+2*.13*d)),T=[];let d=20,t=0;while(d<2900){T.push(d);d+=sp(d)*.08}
+const blocked=T.map((d,i)=>[-1,0,1].map(l=>all.some(q=>{if(q.l!==l||LOW[q.k]||q.k==='ramp')return 0;let x=q.d;if(q.v)x+=q.v*98/(sp(d)-q.v);return Math.abs(x-d)<q.len/2+.9})));
+let S=new Map([[ '0,0',1],['1,0',1],['2,0',1]]);for(let i=1;i<T.length;i++){const N=new Map();for(const k of S.keys()){const [l,w]=k.split(',').map(Number);if(!blocked[i][l])N.set(l+','+Math.max(0,w-1),1);if(w===0)for(const m of [l-1,l+1])if(m>=0&&m<3&&!blocked[i][m]&&!blocked[i][l]&&(i+1>=T.length||!blocked[i+1][m]))N.set(m+','+6,1)}if(!N.size){stuck++;where.push(Math.round(T[i]));S=new Map([['0,0',1],['1,0',1],['2,0',1]]);}else S=N}tried++}
+const km={'0-700 m':.7,'700-1700 m':1,'1700-3000 m':1.3};for(const b in C)out.push(`${b}: ${(C[b].bus/tried/km[b]).toFixed(1)} buses a km (${(C[b].moving/tried/km[b]).toFixed(1)} driving), ${(C[b].all/tried/km[b]).toFixed(0)} things in all`);out.push(`dead ends in ${tried*3} km: ${stuck} ${where.slice(0,12).join(' ')}`);return out.join('\n')}))})

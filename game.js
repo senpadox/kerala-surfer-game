@@ -98,7 +98,7 @@ const glow = new THREE.Mesh(new THREE.SphereGeometry(1.25, 18, 12), new THREE.Me
 function clearWorld() { objs.forEach(o => drop(o.m)); picks.forEach(o => drop(o.m)); tiles.forEach(o => drop(o.m)); props.forEach(o => drop(o.m)); objs = []; picks = []; tiles = []; props = []; coinsL = []; }
 function reset(from) {
   clearWorld(); start = dist = from * ZL; Object.assign(pl, { x: 0, y: 0, vy: 0, lane: 0, from: 0, slide: 0, ground: true, near: 3.6, inv: 0, chain: 0, lean: 0 }); for (const k in pow) pow[k] = 0;
-  score = coins = runT = 0; bill = has('friend') ? 25 : 50; speed = 17; spawnD = dist + 48; tileD = dist - TL; propD = [dist - 12, dist - 6, dist - 20, dist - 14]; propI = propI.map((_, i) => i + (rnd(3) | 0)); marks = []; markZ = Math.floor(dist / ZL) * ZL; banked = 0; powD = dist + 150; zone = -1; paint(1);
+  score = coins = runT = 0; bill = has('friend') ? 25 : 50; speed = 17; spawnD = dist + 48; way = 0; tileD = dist - TL; propD = [dist - 12, dist - 6, dist - 20, dist - 14]; propI = propI.map((_, i) => i + (rnd(3) | 0)); marks = []; markZ = Math.floor(dist / ZL) * ZL; banked = 0; powD = dist + 150; zone = -1; paint(1);
   fill();
 }
 
@@ -110,20 +110,28 @@ function put(kind, lane, d, v = 0) {
 const line = (lane, d, n, y = .75, gap = 1.7, arc = 0) => { for (let i = 0; i < n; i++) coinsL.push({ x: lane * LANE, y: y + arc * Math.sin(Math.PI * (i + .5) / n), d: d + i * gap }); };
 const low = d => pick(ZONES[zi(d)].low);
 const shuffle = () => [-1, 0, 1].sort(() => Math.random() - .5);
+let way = 0; const nextTo = l => { let L; do L = shuffle(); while (Math.abs(L[2] - l) > 1); return L; };
 // Each pattern lays one stretch of road from D and returns its length. One lane is always passable.
+// The number in front says how far into a run it starts to appear, from 0 to 1. The one at the end is the lane it leaves open: 0 a, 1 b, otherwise c.
+// The next stretch then opens in that lane or the one beside it, so you never have to cross the whole road in one gap.
+const hard = d => clamp((d - start) / 1800, 0, 1), crowd = (l, d) => Math.random() < .1 + .6 * hard(d) ? put('bus', l, d + 4) : put(low(d), l, d);
 const PAT = [
-  [0, (D, [a, b, c]) => { put(low(D), a, D + 2); put(low(D), b, D + 2); line(c, D - 4, 8); return 9; }],
+  [0, (D, [a, b, c]) => { crowd(a, D + 2); put(low(D), b, D + 2); line(c, D - 4, 8); return 11; }],
   [0, (D, [a, b, c], f) => { for (const l of [a, b, c]) put(low(D), l, D + 5 * f); line(b, D + 1 * f, 7, .9, 1.2 * f, 1.7); return 9 * f; }],
   [0, (D, [a, b, c]) => { for (const l of [a, b, c]) put('arch', l, D + 3); line(a, D - 2, 7, .45); return 9; }],
-  [0, (D, [a, b, c], f) => { put('auto', a, D + 2); put('auto', b, D + 2 + 10 * f); put('auto', c, D + 2 + 20 * f); line(b, D - 2, 5); line(c, D + 3 + 8 * f, 5); line(a, D + 3 + 18 * f, 5); return 24 * f; }],
+  [0, (D, [a, b, c], f) => { put('auto', a, D + 2); put('auto', b, D + 2 + 10 * f); put('auto', c, D + 2 + 20 * f); line(b, D - 2, 5); line(c, D + 3 + 8 * f, 5); line(a, D + 3 + 18 * f, 5); return 24 * f; }, 0],
   [.1, (D, [a, b, c], f) => { put('bus', a, D + 6); put('bus', b, D + 6); line(c, D, 6); put(Math.random() < .5 ? low(D) : 'arch', c, D + 14 * f); return 17 * f; }],
   [.1, (D, [a, b, c], f) => { // roof run
     put('ramp', a, D + 3); for (let i = 0; i < 3; i++) put('bus', a, D + 11 + i * 10.05); line(a, D + 1, 3, 1.2, 1.7); line(a, D + 8, 17, 3.7, 1.7);
     put('bus', b, D + 13); put('auto', b, D + 29); put(low(D), c, D + 9); put('arch', c, D + 9 + 12 * f); return 38; }],
-  [.15, (D, [a, b, c], f) => { put('bus', a, D + 46 + 5, -9); put('auto', c, D + 16); put(low(D), b, D + 30); put('auto', c, D + 42); line(b, D + 6, 9); line(b, D + 27, 6, .9, 1.2, 1.7); return 48; }],
-  [.2, (D, [a, b, c], f) => { put('arch', a, D + 2); put(low(D), b, D + 2); put('bus', c, D + 6); line(a, D - 3, 6, .45); put('auto', a, D + 2 + 12 * f); line(b, D + 8 * f, 6); return 16 * f; }],
+  [.15, (D, [a, b, c], f) => { put('bus', a, D + 46 + 5, -9); put('auto', c, D + 16); put(low(D), b, D + 30); put('auto', c, D + 42); line(b, D + 6, 9); line(b, D + 27, 6, .9, 1.2, 1.7); return 48; }, 1],
+  [.2, (D, [a, b, c], f) => { put('arch', a, D + 2); put(low(D), b, D + 2); put('bus', c, D + 6); line(a, D - 3, 6, .45); put('auto', a, D + 2 + 12 * f); line(b, D + 8 * f, 6); return 16 * f; }, 1],
   [.3, (D, [a, b, c], f) => { put('bus', a, D + 48, -11); put('bus', b, D + 60, -11); put(low(D), c, D + 14); put('arch', c, D + 14 + 16 * f); line(c, D + 18, 7); return 54; }],
-  [.3, (D, [a, b, c], f) => { put('bus', a, D + 6); put('bus', c, D + 6); put(low(D), b, D + 3); put('arch', b, D + 3 + 13 * f); line(b, D + 1, 5, .9, 1.1, 1.6); return 18 * f; }],
+  [.3, (D, [a, b, c], f) => { put('bus', a, D + 6); put('bus', c, D + 6); put(low(D), b, D + 3); put('arch', b, D + 3 + 13 * f); line(b, D + 1, 5, .9, 1.1, 1.6); return 18 * f; }, 1],
+  [.12, (D, [a, b, c], f) => { const E = D + 12 + 13 * f; put('bus', a, D + 6); put('bus', b, D + 6); put('bus', b, E + 5); put('bus', c, E + 5); line(c, D, 6); line(a, E, 6); return 23 + 13 * f; }, 0], // two walls of buses with the gap on opposite sides
+  [.2, (D, [a, b, c], f) => { put('bus', a, D + 6); put('auto', b, D + 3); put('bus', b, D + 11); put('auto', a, D + 13.5); put('bus', a, D + 21); put('auto', b, D + 18.5); put(low(D), c, D + 9); put('arch', c, D + 9 + 12 * f); line(c, D - 2, 5); return Math.max(28, 12 + 12 * f); }], // a jam: bumper to bumper, one lane left
+  [.28, (D, [a, b, c], f) => { put('bus', a, D + 50, -10); put('bus', a, D + 61, -10); put('bus', b, D + 8); put('auto', b, D + 15.5); put(low(D), c, D + 18); put('arch', c, D + 18 + 13 * f); line(c, D + 2, 7); line(b, D + 26, 7); return 60; }], // a convoy coming at you past parked buses
+  [.35, (D, [a, b, c], f) => { const g = 11 + 13 * f; put('bus', a, D + 6); put('bus', b, D + 6); put('bus', b, D + 6 + g); put('bus', c, D + 6 + g); put('bus', a, D + 6 + 2 * g); put('bus', c, D + 6 + 2 * g); line(c, D, 6); line(a, D + g, 6); line(b, D + 2 * g, 6); return 12 + 2 * g; }, 1], // three walls, three different gaps
 ];
 const ELE = (D, [a, b, c], f) => { put('elephant', a, D + 3); put('elephant', b, D + 3); line(c, D - 3, 6); put('elephant', c, D + 3 + 15 * f); put(low(D), a, D + 3 + 15 * f); line(b, D + 14 * f, 6); return 19 * f; };
 const draw = w => { let r = Math.random() * Object.values(w).reduce((a, b) => a + b); for (const k in w) if ((r -= w[k]) < 0) return k; return 'magnet'; };
@@ -151,8 +159,8 @@ function fill() {
   }
   for (const m of marks) if (!m.used && metaOf(m.k, 1).free && m.d < dist + post.q.view + 26) { m.used = 1; stand(m.k, m.side, 'free', m.d, true, m); }
   while (spawnD < dist + post.q.view + 6) {
-    const f = clamp(speed / 14, 1, 2.7), p = clamp((spawnD - start) / 2200, 0, 1); let i; do i = Math.random() * PAT.length | 0; while (i === last || PAT[i][0] > p + .05); last = i;
-    const el = ZONES[zi(spawnD)].eleph && Math.random() < .28, L = shuffle(), len = (el ? ELE : PAT[i][1])(spawnD, L, f); const gap = speed * .8 + 4;
+    const f = clamp(speed / 14, 1, 2.7), p = hard(spawnD); let i; do i = Math.random() * PAT.length | 0; while (i === last || PAT[i][0] > p + .05 || i < 4 && Math.random() < p * .6); last = i; // the gentle ones turn up less and less
+    const el = ZONES[zi(spawnD)].eleph && Math.random() < .28, L = nextTo(way), len = (el ? ELE : PAT[i][1])(spawnD, L, f); way = L[el ? 1 : PAT[i][2] ?? 2]; const gap = speed * mix(.74, .56, p) + 3; // room to breathe, shrinking as you go
     if (spawnD > powD && mode !== 'menu') { const kind = draw(has('luck') ? { magnet: 22, sadya: 20, board: 14, chaya: 22, kuda: 20, nidhi: 11 } : { magnet: 32, sadya: 20, board: 15, chaya: 16, kuda: 13, nidhi: 4 }), m = take(kind, PICK), l = pick([-1, 0, 1]); m.position.x = l * LANE; picks.push({ kind, m, x: l * LANE, y: 1.1, d: spawnD + len + gap * .5 }); powD = spawnD + rnd(170, 260) * (has('luck') ? .72 : 1); }
     spawnD += len + gap;
   }
@@ -216,7 +224,7 @@ function crash(o, caught) {
 }
 let crashT = 0; const shove = o => { o.fly = { vx: rnd(-9, 9), vy: rnd(9, 14), vz: -14, r: rnd(-6, 6) }; };
 function runStep(dt) {
-  runT += dt; speed = Math.min(37, 17 + runT * .125); const v = speed * (pow.chaya ? 1.55 : pow.kuda ? 1.35 : 1); dist += v * dt; score += v * dt * mult() * (pow.sadya ? 2 : 1); bump('dist', Math.floor(dist - start));
+  runT += dt; speed = Math.min(37, 17 + runT * .14); const v = speed * (pow.chaya ? 1.55 : pow.kuda ? 1.35 : 1); dist += v * dt; score += v * dt * mult() * (pow.sadya ? 2 : 1); bump('dist', Math.floor(dist - start));
   for (const k in pow) if (pow[k]) { pow[k] = Math.max(0, pow[k] - dt); if (!pow[k] && (k === 'kuda' || k === 'chaya')) pl.inv = 1.4; }
   pl.inv = Math.max(0, pl.inv - dt); pl.near = Math.max(0, pl.near - dt); pl.slide = Math.max(0, pl.slide - dt); pl.chainT -= dt; if (pl.want) pl.want = Math.max(0, pl.want - dt);
   const tx = pl.lane * LANE, sx = (LANE / .135) * dt; pl.x += clamp(tx - pl.x, -sx, sx); pl.lean *= Math.exp(-7 * dt);
@@ -305,7 +313,8 @@ function trim(list, q, ground) {
 const cp = new THREE.Vector3(0, 1.6, 5), cl = new THREE.Vector3(0, 1, 0), wantP = new THREE.Vector3(), wantL = new THREE.Vector3(); let swing = 0, fov = 60, aspect = 1;
 function place() {
   const gone = o => dist - o.d > 26; const sweep = a => a.filter(o => { if (gone(o) || o.got === 1) { drop(o.m); return false; } o.m.position.z = dist - o.d; return true; });
-  objs = objs.filter(o => { if (dist - o.d - o.len / 2 > 8 || o.y > 25) { o.m.rotation.set(0, 0, 0); drop(o.m); return false; } o.m.position.z = dist - o.d; if (o.kind === 'bus' || o.kind === 'auto') { const n = o.d - o.len / 2 - dist < [18, 28, 44][quality]; if (o.near !== n) nearby(o.m, o.near = n); } return true; }); tiles = sweep(tiles); props = sweep(props); trim(props, post.q); trim(tiles, post.q, true); for (const o of objs) { const f = o.d - o.len / 2 - dist, L = post.q.lod, n = f > L[1] ? 2 : f > L[0] ? 1 : 0; if (o.m.parts) { const h = crowdLod(f); if (o.m.lod !== n || o.m.ppl !== h) setLod(o.m, n, h); const y = f + o.len + 9 > post.q.view * .72; if (o.m.fd !== y) setFar(o.m, y); } } picks = sweep(picks); coinsL = coinsL.filter(c => !c.got && dist - c.d < 5);
+  let full = 0; // in a jam only the nearest few are drawn with seats and passengers
+  objs = objs.filter(o => { if (dist - o.d - o.len / 2 > 8 || o.y > 25) { o.m.rotation.set(0, 0, 0); drop(o.m); return false; } o.m.position.z = dist - o.d; if (o.kind === 'bus' || o.kind === 'auto') { const f = o.d - o.len / 2 - dist, n = f < [18, 28, 44][quality] && (f < 9 || full < [3, 4, 6][quality]); if (n) full++; if (o.near !== n) nearby(o.m, o.near = n); } return true; }); tiles = sweep(tiles); props = sweep(props); trim(props, post.q); trim(tiles, post.q, true); for (const o of objs) { const f = o.d - o.len / 2 - dist, L = post.q.lod, n = f > L[1] ? 2 : f > L[0] ? 1 : 0; if (o.m.parts) { const h = crowdLod(f); if (o.m.lod !== n || o.m.ppl !== h) setLod(o.m, n, h); const y = f + o.len + 9 > post.q.view * .72; if (o.m.fd !== y) setFar(o.m, y); } } picks = sweep(picks); coinsL = coinsL.filter(c => !c.got && dist - c.d < 5);
   let n = 0, near = 0; for (const c of coinsL) { const z = dist - c.d; if (z < -post.q.view || n >= MAXC) continue; E3.set(0, time * 3.4 + c.d * .25, 0); M4.compose(V.set(c.x, c.y, z), Q.setFromEuler(E3), V1); coinMesh.setMatrixAt(n, M4); coinIn.setMatrixAt(n++, M4); if (z > -75) { M4.makeTranslation(c.x, c.y, z); coinHalo.setMatrixAt(near++, M4); } } coinHalo.count = near; coinHalo.instanceMatrix.needsUpdate = true;
   coinMesh.count = coinIn.count = n; coinMesh.instanceMatrix.needsUpdate = coinIn.instanceMatrix.needsUpdate = true;
 }
